@@ -20,7 +20,7 @@ class ResourceCounts:
     domain_rows: int  # Evaluation domain size, 2^k.
     advice_columns: int  # Allocated advice columns.
     fixed_columns: int  # Fixed columns, including preprocessed permutation polynomials.
-    quotient_chunks: int  # Quotient degree after finalization, minus one.
+    quotient_chunks: int  # Finalized constraint-system degree minus one.
     lookup_arguments: int  # Lookup arguments in the finalized configuration.
     lookup_helpers: int  # Total helper chunks over the lookup arguments.
     lookup_tuple_cells: int  # Table and input expression cells across all tuples.
@@ -38,7 +38,7 @@ class ResourceCounts:
     )
     instance_queries: int  # Instance queries in the finalized source.
     blinding_factors: int  # Blinding factors used by the source.
-    used_rows: int  # Height of the affected synthesis rows.
+    used_rows: int  # Maximum planned region start plus its height.
 
     def __post_init__(self):
         for field in fields(self):
