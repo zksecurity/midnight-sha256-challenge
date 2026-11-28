@@ -1,0 +1,23 @@
+{
+  "profile_id": "midnight_sha256_resources_v4",
+  "metrics": {
+    "domain_rows": 8192,
+    "advice_columns": 8,
+    "fixed_columns": 41,
+    "quotient_chunks": 4,
+    "lookup_arguments": 2,
+    "lookup_helpers": 2,
+    "lookup_tuple_cells": 13,
+    "permutation_products": 3,
+    "additive_arguments": 0,
+    "expression_ops": 337,
+    "query_evaluations": 86,
+    "expression_multiplications": 149,
+    "lookup_input_tuples": 3,
+    "permutation_columns": 9,
+    "opened_polynomials": 59,
+    "instance_queries": 2,
+    "blinding_factors": 8,
+    "used_rows": 1911
+  }
+}

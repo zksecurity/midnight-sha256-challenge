@@ -1,0 +1,32 @@
+name = "MidnightSHA256Challenge"
+version = "0.1.0"
+defaultTargets = ["Challenge", "Template", "Solution"]
+weakLeanArgs = ["-M12288"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+# The formalization at the challenge's pin.
+[[require]]
+name = "CleanMidnight"
+git = "https://github.com/zksecurity/clean-midnight"
+rev = "734870df9e770624921ade5c79df8bae353b5bf2"
+
+# The contract, the modules the verifier compiles into the formalization.
+[[lean_lib]]
+name = "Challenge"
+roots = []
+globs = ["Challenge.MidnightSHA256Pareto.+", "Challenge.Instances.MidnightSHA256Pareto.Interface"]
+
+# The template, rooted at `Challenge/Instances` as the verifier builds it, so it imports
+# `MidnightSHA256Pareto.Cost`.
+[[lean_lib]]
+name = "Template"
+srcDir = "Challenge/Instances"
+roots = ["MidnightSHA256Pareto.Challenge", "MidnightSHA256Pareto.Cost"]
+
+# The submission at `Solution/MidnightSHA256Pareto`, a link to its directory.
+[[lean_lib]]
+name = "Solution"
+globs = ["Solution.+"]
