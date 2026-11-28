@@ -3,12 +3,17 @@
 import argparse
 from pathlib import Path
 
-from midnight_sha256_v4.counts import (
-    KEYS, MAX_CLAIM_BYTES, MAX_INTEGER, PROFILE_ID, ResourceCounts, parse_claim,
+from midnight_sha256_v5.counts import (
+    KEYS, MAX_CLAIM_BYTES, MAX_INTEGER, PROFILE_ID, ResourceCounts,
+    parse_claim as parse_resource_claim,
 )
-from midnight_sha256_v4.scoring import (
+from midnight_sha256_v5.scoring import (
     BASELINE_BYTES, BASELINE_WORK, SCORE_METRIC, proof_bytes, prover_work, single_score,
 )
+
+
+def parse_claim(raw: bytes) -> ResourceCounts:
+    return parse_resource_claim(raw).metrics
 
 
 if __name__ == "__main__":

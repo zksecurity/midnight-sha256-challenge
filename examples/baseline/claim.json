@@ -1,5 +1,5 @@
 {
-  "profile_id": "midnight_sha256_resources_v4",
+  "profile_id": "midnight_sha256_resources_v5",
   "metrics": {
     "domain_rows": 8192,
     "advice_columns": 8,

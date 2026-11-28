@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "midnight-sha256-profiles"
+version = "5.0.0"
+requires-python = ">=3.9"
+dependencies = ["pydantic==2.13.4"]
+
+[tool.setuptools]
+packages = ["midnight_sha256_v4", "midnight_sha256_v5"]
