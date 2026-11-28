@@ -2,7 +2,7 @@
 
 Joint work by [Kobi Gurkan](https://github.com/kobizk) and [Gregor Mitscha-Baude](https://github.com/mitschabaude) at zkSecurity.
 
-Write a circuit for midnight-zk’s SHA-256 preimage relation (private 24-byte message, digest on instance column 1) and prove it sound and complete in Lean. The [score](scoring.py) weights modeled proof bytes and prover work equally relative to the baseline of **1,000,000** points. Lower is better.
+Write a circuit for midnight-zk’s SHA-256 preimage relation (private 24-byte message, digest on instance column 1) and prove it sound and complete in Lean. The [score](midnight_sha256_v4/scoring.py) weights modeled proof bytes and prover work equally relative to the baseline of **1,000,000** points. Lower is better.
 
 ## Write a submission
 
