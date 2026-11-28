@@ -1,15 +1,15 @@
-# Midnight SHA-256 challenge
+# Midnight SHA-256 fixed-chip challenge
 
 Joint work by [Kobi Gurkan](https://github.com/kobizk) and [Gregor Mitscha-Baude](https://github.com/mitschabaude) at zkSecurity.
 
-Write a circuit for midnight-zk’s SHA-256 preimage relation (private 24-byte message, digest on instance column 1) and prove it sound and complete in Lean. The [score](scoring.py) weights modeled proof bytes and prover work equally relative to the baseline of **1,000,000** points. Lower is better.
+Use the stock SHA-256 chip to hash a private 24-byte message and publish its digest on instance column 1. You can change the surrounding gates, wiring, layout, and lookups. The [score](scoring.py) weights modeled proof bytes and prover work equally relative to the baseline of **1,000,000** points. Lower is better.
 
 ## Write a submission
 
-1. Copy `Main.lean` and `claim.json` from [examples/baseline](examples/baseline).
+1. Copy `Main.lean` and `claim.json` from [examples/fixed-chip](examples/fixed-chip).
 2. In namespace `Solution.MidnightSHA256Pareto`, fill the holes in [Challenge.lean](Challenge/Instances/MidnightSHA256Pareto/Challenge.lean) for the [SHA-256 specification](Challenge/Instances/MidnightSHA256Pareto/Interface.lean).
    - Define `Config`, `configure`, `synthesize` (returns the 32 digest cells), `elaborated`, `k`, and `planner`.
-   - Prove `soundness`, `completeness`, `mainCost`, `admitted`, `rowsHold`, `generates`, and `dependencies`, then assemble `checked`.
+   - Prove `soundness`, `completeness`, `mainCost`, `admitted`, `rowsHold`, `generates`, and `dependencies`, then assemble `checked`. Also prove [`fixedChip`](Challenge/Instances/MidnightSHA256Pareto/FixedChipChallenge.lean) for the same candidate.
 3. Set `claimed` and `claim.json` to the same eighteen counts.
 
 Allowed axioms are `propext`, `Quot.sound`, and `Classical.choice`.

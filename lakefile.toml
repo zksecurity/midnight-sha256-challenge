@@ -1,6 +1,6 @@
 name = "MidnightSHA256Challenge"
 version = "0.1.0"
-defaultTargets = ["Challenge", "Template", "Solution"]
+defaultTargets = ["Challenge", "Template", "SubmissionChecks"]
 weakLeanArgs = ["-M12288"]
 
 [leanOptions]
@@ -24,9 +24,15 @@ globs = ["Challenge.MidnightSHA256Pareto.+", "Challenge.Instances.MidnightSHA256
 [[lean_lib]]
 name = "Template"
 srcDir = "Challenge/Instances"
-roots = ["MidnightSHA256Pareto.Challenge", "MidnightSHA256Pareto.Cost"]
+roots = ["MidnightSHA256Pareto.Challenge", "MidnightSHA256Pareto.Cost", "MidnightSHA256Pareto.FixedChipChallenge"]
 
 # The submission at `Solution/MidnightSHA256Pareto`, a link to its directory.
 [[lean_lib]]
 name = "Solution"
 globs = ["Solution.+"]
+
+# Require the same named obligations as the fixed-chip verifier when building the starter.
+[[lean_lib]]
+name = "SubmissionChecks"
+srcDir = "Challenge/Instances"
+roots = ["MidnightSHA256Pareto.FixedChipSolution"]
