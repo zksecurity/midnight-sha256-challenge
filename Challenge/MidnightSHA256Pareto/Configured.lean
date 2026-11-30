@@ -2,14 +2,15 @@ import Challenge.Instances.MidnightSHA256Pareto.Interface
 import Challenge.MidnightSHA256Pareto.Admitted
 import Midnight.Backend.Compile
 import Clean.Halo2.WitnessExecution
+import Clean.Halo2.WitnessExecution.Bridge
 
 /-! A candidate is a Clean configure/synthesize pair plus Rust's `k` and floor planner. Its
 synthesis returns the digest cells; the contract publishes them on instance column 1 (`publish`), so
 the Rust circuit is the candidate's synthesis followed by the fixed public copies. `Checked` is the
 contract: Clean's own soundness and completeness with every challenge parameter fixed, plus Rust's
 obligations on the published circuit, none of which soundness assumes. `Checked.sound`,
-`Checked.complete` and `Checked.generated` are what they give the verifier and the prover. The
-contract checks no key; vk-export derives it outside. -/
+`Checked.complete`, `Checked.generates` and `Checked.generated` are what they give the verifier and
+the prover. The contract checks no key; vk-export derives it outside. -/
 namespace Challenge.MidnightSHA256Pareto.Configured
 open Halo2 Midnight Midnight.SHA256 Midnight.SHA256.Semantics
 open Challenge.Instances.MidnightSHA256Pareto
@@ -104,6 +105,185 @@ private theorem expose_at (outputs : Array (AssignedCell F)) (self other : Regio
     (Preimage.expose outputs).operations self = (Preimage.expose outputs).operations other := by
   rw [Preimage.expose_operations, Preimage.expose_operations]
 
+private theorem indexedRegions_append (left right : Operations F) (i : RegionIndex) :
+    (indexedRegions (left ++ right) i).1 =
+      (indexedRegions left i).1 ++ (indexedRegions right (indexedRegions left i).2).1 := by
+  induction left generalizing i with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op with
+    | region _ body =>
+      simp only [List.cons_append, indexedRegions, ih]
+    | constrainInstance _ _ _ | loadTable _ _ =>
+      exact ih i
+
+private theorem indexedRegions_filter_not_isLoad (ops : Operations F) (i : RegionIndex) :
+    indexedRegions (ops.filter (!isLoad ·)) i = indexedRegions ops i := by
+  induction ops generalizing i with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op <;> simp only [List.filter_cons, isLoad_region, isLoad_instance, isLoad_load,
+      Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte, indexedRegions, ih]
+
+private theorem indexedRegions_filter_isLoad (ops : Operations F) (i : RegionIndex) :
+    (indexedRegions (ops.filter isLoad) i).1 = [] := by
+  induction ops with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op <;> simp only [List.filter_cons, isLoad_region, isLoad_instance, isLoad_load,
+      Bool.false_eq_true, ↓reduceIte, indexedRegions, ih]
+
+private theorem indexedRegions_expose (outputs : Array (AssignedCell F)) (self i : RegionIndex) :
+    (indexedRegions ((Preimage.expose outputs).operations self) i).1 = [] := by
+  rw [Preimage.expose_operations]
+  suffices ∀ (xs : List Nat),
+      (indexedRegions (xs.map fun j => Operation.constrainInstance outputs[j]!.cell ⟨1⟩ j) i).1 =
+        [] from this _
+  intro xs
+  induction xs with
+  | nil => rfl
+  | cons _ rest ih => exact ih
+
+/-- Publishing preserves the indexed regions (only `constrainInstance` and `loadTable` move/append). -/
+theorem publish_indexedRegions (main : Circuit F (Var Interface.Output F)) (i : RegionIndex) :
+    (indexedRegions ((publish main).operations i) i).1 = (indexedRegions (main.operations i) i).1 := by
+  change (indexedRegions (_ ++ (_ ++ _)) i).1 = _
+  rw [indexedRegions_append, indexedRegions_append, indexedRegions_filter_not_isLoad,
+    indexedRegions_expose, indexedRegions_filter_isLoad, List.append_nil, List.append_nil]
+
+theorem publish_measureRegions (main : Circuit F (Var Interface.Output F)) :
+    FloorPlanner.measureRegions ((publish main).operations 0) =
+      FloorPlanner.measureRegions (main.operations 0) := by
+  unfold FloorPlanner.measureRegions
+  rw [publish_indexedRegions]
+
+private theorem assignments_filter_not_isLoad (ops : Operations F) (i : RegionIndex) :
+    Operations.assignments place (ops.filter (!isLoad ·)) i =
+      Operations.assignments place ops i := by
+  induction ops generalizing i with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op <;> simp only [List.filter_cons, isLoad_region, isLoad_instance, isLoad_load,
+      Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte, Operations.assignments, ih]
+
+private theorem assignments_filter_isLoad (ops : Operations F) (i : RegionIndex) :
+    Operations.assignments place (ops.filter isLoad) i = [] := by
+  induction ops with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op <;> simp only [List.filter_cons, isLoad_region, isLoad_instance, isLoad_load,
+      Bool.false_eq_true, ↓reduceIte, Operations.assignments, ih]
+
+private theorem assignments_expose (outputs : Array (AssignedCell F)) (self i : RegionIndex) :
+    Operations.assignments place ((Preimage.expose outputs).operations self) i = [] := by
+  rw [Preimage.expose_operations]
+  suffices ∀ (xs : List Nat),
+      Operations.assignments place
+        (xs.map fun j => Operation.constrainInstance outputs[j]!.cell ⟨1⟩ j) i = [] from this _
+  intro xs
+  induction xs with
+  | nil => rfl
+  | cons _ rest ih => exact ih
+
+/-- Publishing preserves the flattened assignment stream identically. -/
+theorem publish_assignments (main : Circuit F (Var Interface.Output F)) (i : RegionIndex) :
+    Operations.assignments place ((publish main).operations i) i =
+      Operations.assignments place (main.operations i) i := by
+  change Operations.assignments place (_ ++ (_ ++ _)) i = _
+  rw [Operations.assignments_append, Operations.assignments_append,
+    assignments_filter_not_isLoad, assignments_expose, assignments_filter_isLoad,
+    List.append_nil, List.append_nil]
+
+private theorem loadedTableColumns_filter_not_isLoad (ops : Operations F) :
+    Operations.loadedTableColumns (ops.filter (!isLoad ·)) = [] := by
+  induction ops with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op <;> simp only [List.filter_cons, isLoad_region, isLoad_instance, isLoad_load,
+      Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
+      Operations.loadedTableColumns_region_cons, Operations.loadedTableColumns_constrainInstance_cons,
+      ih]
+
+private theorem loadedTableColumns_filter_isLoad (ops : Operations F) :
+    Operations.loadedTableColumns (ops.filter isLoad) = Operations.loadedTableColumns ops := by
+  induction ops with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op <;>
+      simp only [List.filter_cons, isLoad_region, isLoad_instance, isLoad_load,
+        Bool.false_eq_true, ↓reduceIte, Operations.loadedTableColumns_region_cons,
+        Operations.loadedTableColumns_constrainInstance_cons,
+        Operations.loadedTableColumns_loadTable_cons, ih]
+
+private theorem loadedTableColumns_expose (outputs : Array (AssignedCell F)) (self : RegionIndex) :
+    Operations.loadedTableColumns ((Preimage.expose outputs).operations self) = [] := by
+  rw [Preimage.expose_operations]
+  unfold Operations.loadedTableColumns
+  refine List.filterMap_eq_nil_iff.mpr fun op hmem => ?_
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hmem
+  rfl
+
+private theorem regionFixedColumns_filter_not_isLoad (ops : Operations F) :
+    Operations.regionFixedColumns (ops.filter (!isLoad ·)) = Operations.regionFixedColumns ops := by
+  induction ops with
+  | nil => rfl
+  | cons op rest ih =>
+    unfold Operations.regionFixedColumns at ih ⊢
+    cases op <;>
+      simp only [List.filter_cons, isLoad_region, isLoad_instance, isLoad_load,
+        Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte,
+        List.flatMap_cons, List.nil_append, ih]
+
+private theorem regionFixedColumns_filter_isLoad (ops : Operations F) :
+    Operations.regionFixedColumns (ops.filter isLoad) = [] := by
+  induction ops with
+  | nil => rfl
+  | cons op rest ih =>
+    unfold Operations.regionFixedColumns at ih ⊢
+    cases op <;>
+      simp only [List.filter_cons, isLoad_region, isLoad_instance, isLoad_load,
+        Bool.false_eq_true, ↓reduceIte, List.flatMap_cons, List.nil_append, ih]
+
+private theorem regionFixedColumns_expose (outputs : Array (AssignedCell F)) (self : RegionIndex) :
+    Operations.regionFixedColumns ((Preimage.expose outputs).operations self) = [] := by
+  rw [Preimage.expose_operations]
+  unfold Operations.regionFixedColumns
+  refine List.flatMap_eq_nil_iff.mpr fun op hmem => ?_
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp hmem
+  rfl
+
+/-- Publishing preserves `FixedWritesLawful []`. -/
+theorem publish_fixedWritesLawful (main : Circuit F (Var Interface.Output F)) (i : RegionIndex)
+    (h : (main.operations i).FixedWritesLawful []) :
+    ((publish main).operations i).FixedWritesLawful [] := by
+  have hloaded : Operations.loadedTableColumns ((publish main).operations i) =
+      Operations.loadedTableColumns (main.operations i) := by
+    change Operations.loadedTableColumns (_ ++ (_ ++ _)) = _
+    rw [Operations.loadedTableColumns_append, Operations.loadedTableColumns_append,
+      loadedTableColumns_filter_not_isLoad, loadedTableColumns_expose,
+      loadedTableColumns_filter_isLoad, List.nil_append, List.nil_append]
+  have hfixed : Operations.regionFixedColumns ((publish main).operations i) =
+      Operations.regionFixedColumns (main.operations i) := by
+    change Operations.regionFixedColumns (_ ++ (_ ++ _)) = _
+    rw [Operations.regionFixedColumns_append, Operations.regionFixedColumns_append,
+      regionFixedColumns_filter_not_isLoad, regionFixedColumns_expose,
+      regionFixedColumns_filter_isLoad, List.append_nil, List.append_nil]
+  refine ⟨?_, hloaded ▸ h.loadedTableColumns_nodup,
+    hloaded ▸ hfixed ▸ h.loadedTableColumns_disjoint_regionFixedColumns, List.disjoint_nil_right _⟩
+  change List.Forall Operation.FixedAssignmentsAgree (_ ++ (_ ++ _))
+  rw [List.forall_append, List.forall_append]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [List.forall_iff_forall_mem]
+    intro op hop
+    exact List.forall_iff_forall_mem.mp h.regionAssignmentsAgree op (List.mem_of_mem_filter hop)
+  · rw [Preimage.expose_operations, List.forall_iff_forall_mem]
+    intro op hop
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hop
+    trivial
+  · rw [List.forall_iff_forall_mem]
+    intro op hop
+    exact List.forall_iff_forall_mem.mp h.regionAssignmentsAgree op (List.mem_of_mem_filter hop)
+
 /-- `publish main`'s constraints are `main`'s plus the copies of its output to instance column 1. -/
 theorem publish_constraints (main : Circuit F (Var Interface.Output F)) (env : Environment F)
     (i : RegionIndex) :
@@ -176,9 +356,28 @@ def Candidate.compiled (c : Candidate) : Rust.Candidate where
 /-- Lets tools written for Rust candidates, such as vk-export, read these. -/
 instance : Coe Candidate Rust.Candidate := ⟨Candidate.compiled⟩
 
+theorem Candidate.config_eq_output (c : Candidate) :
+    c.config = (c.configure ()).output {} := by
+  unfold Candidate.config
+  rw [Configure.run_fst, ConfigureCounts.ofConstraintSystem_empty]
+
+/-- A closed elaborated circuit has no unsatisfied caller keygen requirements or advice-column
+preconditions, so its `consumedCellsAssigned`, `adviceWritesConsistent`, and `fixedWritesLawful`
+certificates hold unconditionally at the empty initial counts. -/
+def Closed (c : Candidate)
+    (elaborated : ElaboratedCircuit F Unit c.Config Interface.Input Interface.Output
+      c.configure c.synthesize) : Prop :=
+  (∃ hconfig : elaborated.keygenRequirements.configLawful (),
+    elaborated.keygenRequirements.inputCells () hconfig () = [] ∧
+    elaborated.keygenRequirements.readCells () hconfig () = [] ∧
+    elaborated.keygenRequirements.readRelativeCells () hconfig () = [] ∧
+    elaborated.keygenRequirements.readOffsetCells () hconfig 0 0 () = []) ∧
+  elaborated.adviceColumnRequirements c.config
+
 /-- `elaborated` is a parameter, not a field: Clean's statements need it, and keeping it out of
 `Candidate` keeps the candidate computable for vk-export. Clean quantifies over every region and
-placement; the config is fixed to Rust's. -/
+placement; the config is fixed to Rust's. Constructive witness generation is derived automatically
+from `elaborated` and planner disjointness (`Checked.generates`). -/
 structure Checked (c : Candidate)
     (elaborated : ElaboratedCircuit F Unit c.Config Interface.Input Interface.Output
       c.configure c.synthesize)
@@ -192,8 +391,8 @@ structure Checked (c : Candidate)
   mainCost : RowResources.measure c.compiled = claim
   admitted : Admitted c.compiled
   rowsHold : Rust.RowsHold c.compiled
-  generates : Rust.Generates c.compiled
-  dependencies : Rust.Ordered c.compiled
+  exportable : Rust.Exportable c.compiled
+  closed : Closed c elaborated := by exact ⟨⟨⟨⟩, rfl, rfl, rfl, rfl⟩, trivial⟩
 
 /-! ## What `Checked` gives -/
 
@@ -275,6 +474,69 @@ theorem Checked.complete {c : Candidate} {e} {claim : RowResources.Vector}
   rw [extracted']
   exact ⟨bytes, digest⟩
 
+/-- Constructive witness generation derived automatically from `elaborated`'s read provenance,
+per-region advice-write consistency, fixed-write lawfulness, and Rust's planner disjointness. -/
+theorem Checked.generates {c : Candidate} {e} {claim : RowResources.Vector}
+    (h : Checked c e claim) (message : SHA256.Spec.Message) :
+    ExtendsWitnesses (Rust.place c.compiled) (Rust.generated c.compiled message)
+      (Rust.operations c.compiled) 0 := by
+  have hcfg : c.config = (c.configure ()).output {} := c.config_eq_output
+  obtain ⟨⟨hconfig, hinput, hread, hrel, hoff⟩, hadviceCol⟩ := h.closed
+  have hconsumed : ((c.synthesize c.config ()).operations 0).ConsumedCellsAssigned 0 [] := by
+    have hc := e.consumedCellsAssigned () {} hconfig () 0
+    simp only [KeygenRequirements.readRelativeCellsAt, hinput, hread, hrel, hoff,
+      List.map_nil, List.append_nil] at hc
+    rwa [hcfg]
+  have hadviceCons : ((c.synthesize c.config ()).operations 0).AdviceWritesConsistent := by
+    have hadv : e.adviceColumnRequirements ((c.configure ()).output {}) := hcfg ▸ hadviceCol
+    have ha := e.adviceWritesConsistent () {} hconfig hadv () 0
+    rwa [hcfg]
+  have hmainFixed : ((c.synthesize c.config ()).operations 0).FixedWritesLawful [] := by
+    have hf := (e.fixedWritesLawful () {} hconfig () 0).mono_constantColumns
+      (fun _ hm => (List.not_mem_nil hm).elim)
+    rwa [hcfg]
+  have hpubFixed : (Rust.operations c.compiled).FixedWritesLawful [] :=
+    publish_fixedWritesLawful (c.synthesize c.config ()) 0 hmainFixed
+  have hassignEq : Operations.assignments (Rust.place c.compiled) (Rust.operations c.compiled) 0 =
+      Operations.assignments (Rust.place c.compiled) ((c.synthesize c.config ()).operations 0) 0 :=
+    publish_assignments (Rust.place c.compiled) (c.synthesize c.config ()) 0
+  have hcomp : (Rust.operations c.compiled).ComputableWitnesses
+      (Rust.place c.compiled) Determined.nonAdvice 0 := by
+    change Assignments.ComputableWitnesses (Rust.place c.compiled) Determined.nonAdvice _
+    rw [hassignEq]
+    exact Operations.computableWitnesses_of_consumedCellsAssigned
+      (Rust.place c.compiled) ((c.synthesize c.config ()).operations 0) hconsumed
+  have hdisjointMain : FloorPlanner.SharedColumnIntervalsDisjoint
+      (FloorPlanner.measureRegions ((c.synthesize c.config ()).operations 0))
+      (Rust.starts c.compiled) := by
+    have hd := Rust.starts_sharedColumnIntervalsDisjoint c.compiled
+    change FloorPlanner.SharedColumnIntervalsDisjoint
+      (FloorPlanner.measureRegions ((publish (c.synthesize c.config ())).operations 0))
+      (Rust.starts c.compiled) at hd
+    rwa [publish_measureRegions] at hd
+  have hcons : (Rust.operations c.compiled).WritesConsistent
+      (Rust.place c.compiled) Determined.nonAdvice 0 := by
+    change Assignments.WritesConsistent (Rust.place c.compiled) Determined.nonAdvice _
+    rw [hassignEq, Rust.place_eq_getD c.compiled]
+    apply Operations.writesConsistent_of_adviceWritesConsistent
+      (Rust.starts c.compiled) ((c.synthesize c.config ()).operations 0) hadviceCons hdisjointMain
+    intro a ha b hb hdest hkind env
+    have ha' : a ∈ Rust.assignments c.compiled := by
+      unfold Rust.assignments
+      rw [hassignEq, Rust.place_eq_getD c.compiled]
+      exact ha
+    have hb' : b ∈ Rust.assignments c.compiled := by
+      unfold Rust.assignments
+      rw [hassignEq, Rust.place_eq_getD c.compiled]
+      exact hb
+    have hagree := Rust.fixed_assignments_agree c.compiled hpubFixed a ha' b hb' hdest hkind env
+    rwa [Rust.place_eq_getD c.compiled] at hagree
+  exact (Execute.run_extendsWitnesses (Rust.place c.compiled) 0 (Rust.operations c.compiled)
+    Determined.nonAdvice (Rust.initial c.compiled message) hcomp hcons
+    (Rust.initial_fixed_agree c.compiled message hpubFixed)
+    (Rust.initial_tablesLoaded c.compiled message hpubFixed)
+    ((Rust.operations c.compiled).assignments_separate_tables (Rust.place c.compiled) 0 [] hpubFixed)).2
+
 /-- For the honest prover's tooling: from a byte message, the generated witness extends the
 operations', satisfies Rust's circuit with its every-row meaning, reads the message back and
 publishes its digest. -/
@@ -286,7 +548,7 @@ theorem Checked.generated {c : Candidate} {e} {claim : RowResources.Vector}
       Preimage.extractedMessage 0 ⟨Rust.place c.compiled, env.toEnvironment⟩ = message ∧
       Preimage.publicDigest env.toEnvironment = SHA256.Spec.digest message := by
   intro env
-  have witnesses := h.generates.witnesses message bytes
+  have witnesses := h.generates message
   have hint : Preimage.hintMessage env.hint = message := by
     simp only [env, Rust.generated, Halo2.Execute.run_hint, Rust.initial]
     exact WitnessInitial.hintFor_message message bytes

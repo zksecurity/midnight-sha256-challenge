@@ -36,10 +36,9 @@ theorem completeness : FormalCircuit.Completeness (elaborated := elaborated) con
 theorem mainCost : RowResources.measure candidate.compiled = claimed := ConfiguredBaseline.mainCost
 theorem admitted : Admitted candidate.compiled := ConfiguredBaseline.admitted
 theorem rowsHold : Rust.RowsHold candidate.compiled := ConfiguredBaseline.rowsHold
-theorem generates : Rust.Generates candidate.compiled := ConfiguredBaseline.generates
-theorem dependencies : Rust.Ordered candidate.compiled := ConfiguredBaseline.dependencies
+theorem exportable : Rust.Exportable candidate.compiled := ConfiguredBaseline.exportable
 
 theorem checked : Configured.Checked candidate elaborated claimed :=
-  ⟨soundness, completeness, mainCost, admitted, rowsHold, generates, dependencies⟩
+  { soundness, completeness, mainCost, admitted, rowsHold, exportable }
 
 end Solution.MidnightSHA256Pareto

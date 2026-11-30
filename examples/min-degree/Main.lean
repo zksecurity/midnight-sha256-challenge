@@ -36,10 +36,9 @@ theorem completeness : FormalCircuit.Completeness (elaborated := elaborated) con
 theorem mainCost : RowResources.measure candidate.compiled = claimed := MinDegree.mainCost
 theorem admitted : Admitted candidate.compiled := MinDegree.compiledAdmitted
 theorem rowsHold : Rust.RowsHold candidate.compiled := MinDegree.rowsHold
-theorem generates : Rust.Generates candidate.compiled := MinDegree.generates
-theorem dependencies : Rust.Ordered candidate.compiled := MinDegree.dependencies
+theorem exportable : Rust.Exportable candidate.compiled := MinDegree.exportable
 
 theorem checked : Configured.Checked candidate elaborated claimed :=
-  ⟨soundness, completeness, mainCost, admitted, rowsHold, generates, dependencies⟩
+  { soundness, completeness, mainCost, admitted, rowsHold, exportable }
 
 end Solution.MidnightSHA256Pareto

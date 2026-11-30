@@ -98,9 +98,13 @@ which the extension keeps, and `extra` adds no constants. -/
     · intro _ h
       rw [delta_extend]
       exact mem_mid _ h
-  copyCellsAssigned := by
+  consumedCellsAssigned := by
     intro u counts hconfig input i
-    exact e.copyCellsAssigned u counts hconfig input i
+    exact e.consumedCellsAssigned u counts hconfig input i
+  adviceColumnRequirements := e.adviceColumnRequirements
+  adviceWritesConsistent := by
+    intro u counts hconfig hadvice input i
+    exact e.adviceWritesConsistent u counts hconfig hadvice input i
   fixedWritesLawful := by
     intro u counts hconfig input i
     dsimp only
@@ -198,21 +202,10 @@ def Meaning (c : Rust.Candidate) : Prop :=
 theorem rowsHold {c : Rust.Candidate} (meaning : Meaning c) : Rust.RowsHold c :=
   fun env _ _ _ _ _ => meaning env.toEnvironment
 
-theorem generated_eq {c : Rust.Candidate} (same : Same c) (message : Rust.Message) :
-    generated c message = generated Baseline.candidate message := by
-  unfold generated assignments initial
-  rw [same.place, same.operations, same.usable]
-
-theorem generates {c : Rust.Candidate} (same : Same c) : Rust.Generates c := by
-  refine ⟨fun message bytes => ?_⟩
-  rw [generated_eq same message, same.place, same.operations]
-  exact Baseline.generates.witnesses message bytes
-
-theorem dependencies {c : Rust.Candidate} (same : Same c) : Rust.Ordered c := by
-  have base := Baseline.dependencies
-  unfold Rust.Ordered assignments at base ⊢
-  rw [same.place, same.operations]
-  exact base
+theorem exportable {c : Rust.Candidate} (same : Same c) : Rust.Exportable c := by
+  unfold Rust.Exportable
+  rw [same.operations]
+  exact Baseline.exportable
 
 theorem usedRows {c : Rust.Candidate} (same : Same c)
     (starts : Rust.starts c = Rust.starts Baseline.candidate) :
