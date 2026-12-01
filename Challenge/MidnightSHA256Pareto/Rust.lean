@@ -128,10 +128,36 @@ def RowsHold (candidate : Candidate) : Prop :=
       Chips.CertifiedCircuit.RowLookupsHold candidate.source (operations candidate) candidate.k
         env.toEnvironment
 
+mutual
+
+/-- Whether a field witness expression uses only the nodes implemented by
+`MidnightExport/Witness.lean` and Rust's `examples/prove.rs`. -/
+def exportableFExpr : Witgen.FExprOver F (AssignedCell F) → Bool
+  | .expr _ | .const _ => true
+  | .add x y | .mul x y => exportableFExpr x && exportableFExpr y
+  | .inv x => exportableFExpr x
+  | .ofU64 n => exportableU64Expr n
+  | .hintGet _ _ row _ => exportableU64Expr row
+  | .localVar _ | .ite _ _ _ | .listGet _ _ | .dataGet _ _ _ _ => false
+
+/-- Whether a u64 witness expression uses only the nodes implemented by
+`MidnightExport/Witness.lean` and Rust's `examples/prove.rs`. -/
+def exportableU64Expr : Witgen.U64ExprOver F (AssignedCell F) → Bool
+  | .const _ => true
+  | .val x => exportableFExpr x
+  | .add x y | .mul x y | .div x y | .mod x y
+  | .land x y | .lor x y | .lxor x y | .shiftL x y | .shiftR x y =>
+      exportableU64Expr x && exportableU64Expr y
+  | .idx | .localVar _ | .ite _ _ _ => false
+
+end
+
 /-- Whether a single-cell witness program is in the structured IR fragment `vk-export --witgen`
-exports to Rust (`.ir [] (.lit _)`, i.e., a pure `FExpr` with no `.native` Lean closure). -/
+exports to Rust (`.ir [] (.lit _)` over the supported `FExpr`/`U64Expr` node set, with no
+`.native` Lean closures and no unsupported nodes such as `localVar`, `ite`, `listGet`, `dataGet`,
+or `idx`). -/
 def exportableProgram : WitgenIR F 1 → Bool
-  | .ir [] (.lit _) => true
+  | .ir [] (.lit es) => es.toList.all exportableFExpr
   | _ => false
 
 /-- Whether every `assignAdvice` in a region body has an exportable witness program. -/
@@ -146,8 +172,8 @@ def exportable (ops : Operations F) : Bool :=
     | .region _ body => exportableRegion body
     | _ => true
 
-/-- Every witness assignment is in the structured IR fragment `vk-export --witgen` exports to Rust
-(no `.native` Lean closures). -/
+/-- Every witness assignment lies in the structured `FExpr`/`U64Expr` fragment `vk-export --witgen`
+exports and `examples/prove.rs` executes (no `.native` closures and no unsupported IR nodes). -/
 def Exportable (candidate : Candidate) : Prop :=
   exportable (operations candidate) = true
 

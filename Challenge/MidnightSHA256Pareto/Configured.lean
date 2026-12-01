@@ -363,7 +363,9 @@ theorem Candidate.config_eq_output (c : Candidate) :
 
 /-- A closed elaborated circuit has no unsatisfied caller keygen requirements or advice-column
 preconditions, so its `consumedCellsAssigned`, `adviceWritesConsistent`, and `fixedWritesLawful`
-certificates hold unconditionally at the empty initial counts. -/
+certificates hold unconditionally at the empty initial counts. Gate/lookup/column emptiness is
+intentionally omitted because `Checked` does not rely on `e.registered` (registration is
+re-checked against `source` by `CopyLawful.registered`). -/
 def Closed (c : Candidate)
     (elaborated : ElaboratedCircuit F Unit c.Config Interface.Input Interface.Output
       c.configure c.synthesize) : Prop :=
