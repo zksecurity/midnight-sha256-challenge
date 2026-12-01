@@ -145,10 +145,7 @@ theorem compiledAdmitted : Admitted candidate.compiled := compiled_eq ▸ admitt
 theorem rowsHold : Rust.RowsHold candidate.compiled :=
   compiled_eq ▸ BaselineTransfer.rowsHold meaning
 
-theorem generates : Rust.Generates candidate.compiled :=
-  compiled_eq ▸ BaselineTransfer.generates same
-
-theorem dependencies : Rust.Ordered candidate.compiled :=
-  compiled_eq ▸ BaselineTransfer.dependencies same
+theorem exportable : Rust.Exportable candidate.compiled :=
+  compiled_eq ▸ BaselineTransfer.exportable same
 
 end MinDegree

@@ -148,8 +148,49 @@ private theorem copied_drop {copies last : Operations F} (only : Copies copies) 
     rw [List.cons_append, Operations.copyCellsAssignedFrom_constrainInstance_iff] at h ⊢
     exact ⟨h.1, copied_drop only h.2⟩
   | .loadTable table values :: more, region, available, h => by
-    rw [List.cons_append, Operations.copyCellsAssignedFrom_loadTable_iff] at h ⊢
+    rw [List.cons_append, Operations.CopyCellsAssignedFrom, Operations.assignedFrom_loadTable_iff] at h ⊢
     exact copied_drop only h
+
+private theorem reads_skip {region : RegionIndex} {available : List Cell}
+    {copies rest : Operations F}
+    (only : Copies copies) (h : (copies ++ rest).AssignedFrom RegionOperation.Reads region available) :
+    rest.AssignedFrom RegionOperation.Reads region available := by
+  induction copies with
+  | nil => exact h
+  | cons op more ih =>
+    obtain ⟨_, _, _, rfl⟩ := only op (List.mem_cons_self ..)
+    rw [List.cons_append, Operations.assignedFrom_constrainInstance_iff] at h
+    exact ih (fun op member => only op (List.mem_cons_of_mem _ member)) h.2
+
+private theorem reads_drop {copies last : Operations F} (only : Copies copies) :
+    ∀ {first : Operations F} {region : RegionIndex} {available : List Cell},
+      (first ++ (copies ++ last)).AssignedFrom RegionOperation.Reads region available →
+        (first ++ last).AssignedFrom RegionOperation.Reads region available
+  | [], _, _, h => reads_skip only h
+  | .region name body :: more, region, available, h => by
+    rw [List.cons_append, Operations.assignedFrom_region_iff] at h ⊢
+    exact ⟨h.1, reads_drop only h.2⟩
+  | .constrainInstance cell column row :: more, region, available, h => by
+    rw [List.cons_append, Operations.assignedFrom_constrainInstance_iff] at h ⊢
+    exact ⟨h.1, reads_drop only h.2⟩
+  | .loadTable table values :: more, region, available, h => by
+    rw [List.cons_append, Operations.assignedFrom_loadTable_iff] at h ⊢
+    exact reads_drop only h
+
+private theorem replicate_consumedCellsAssigned (n : ℕ) (self : RegionIndex) :
+    Operations.ConsumedCellsAssigned (List.replicate n (.region "" [] : Operation F)) self [] := by
+  induction n generalizing self with
+  | zero => exact .nil self []
+  | succ n ih =>
+    rw [List.replicate_succ, Operations.ConsumedCellsAssigned, Operations.assignedFrom_region_iff]
+    exact ⟨RegionOperations.AssignedFrom.nil _, ih (self + 1)⟩
+
+private theorem blank_adviceWritesDistinct (self : RegionIndex) :
+    (blank.operations self).AdviceWritesDistinct := by
+  rw [Operations.AdviceWritesDistinct, List.forall_iff_forall_mem]
+  intro operation hoperation
+  rw [mem_blank hoperation]
+  exact List.nodup_nil
 
 private theorem public_copies (self : RegionIndex) :
     Copies (WitnessCheckpoints.publicOperations self : Operations F) := by
@@ -183,6 +224,26 @@ theorem main_copies (self : RegionIndex) : (main.operations self).CopyCellsAssig
   rw [preimage_split] at h
   rw [main_body]
   exact copied_drop (public_copies self) h
+
+theorem main_reads (self : RegionIndex) :
+    (main.operations self).AssignedFrom RegionOperation.Reads self [] := by
+  have h := WitnessReads.circuit_readsAssigned self
+  unfold Preimage.circuit at h
+  rw [preimage_split] at h
+  rw [main_body]
+  exact reads_drop (public_copies self) h
+
+theorem main_consumed (self : RegionIndex) :
+    (main.operations self).ConsumedCellsAssigned self [] :=
+  (Operations.assignedFrom_consumes_iff self [] (main.operations self)).mpr
+    ⟨main_copies self, main_reads self⟩
+
+theorem main_adviceWritesDistinct (self : RegionIndex) :
+    (main.operations self).AdviceWritesDistinct := by
+  have h := Structural.adviceWritesDistinct Preimage.privatePrograms self
+  rw [preimage_split] at h
+  rw [main_body]
+  exact forall_drop h
 
 theorem main_fixed (self : RegionIndex) : (main.operations self).FixedWritesLawful [] := by
   have h := Structural.fixed Preimage.privatePrograms self
@@ -228,18 +289,22 @@ caller. -/
       intro operation hoperation
       rw [mem_blank hoperation]
       trivial
-  copyCellsAssigned := by
+  consumedCellsAssigned := by
     rintro ⟨⟩ counts _ input self
     simp only [Preimage.configure_output]
     by_cases hstart : counts = {}
     · rw [hstart, synthesizeFrom_empty]
-      exact main_copies self
+      exact main_consumed self
     · rw [synthesizeFrom_of_ne hstart]
-      apply Operations.copyCellsAssignedFrom_of_forall_copiedCells_eq_nil
-      rw [List.forall_iff_forall_mem]
-      intro operation hoperation
-      rw [mem_blank hoperation]
-      rfl
+      exact replicate_consumedCellsAssigned 690 self
+  adviceWritesConsistent := by
+    rintro ⟨⟩ counts _ _ input self
+    simp only [Preimage.configure_output]
+    by_cases hstart : counts = {}
+    · rw [hstart, synthesizeFrom_empty]
+      exact Operations.AdviceWritesDistinct.toConsistent self (main_adviceWritesDistinct self)
+    · rw [synthesizeFrom_of_ne hstart]
+      exact Operations.AdviceWritesDistinct.toConsistent self (blank_adviceWritesDistinct self)
   fixedWritesLawful := by
     rintro ⟨⟩ counts _ input self
     simp only [Preimage.configure_output]
@@ -566,12 +631,10 @@ theorem admitted : Admitted candidate.compiled := compiled_eq ▸ Baseline.admit
 
 theorem rowsHold : Rust.RowsHold candidate.compiled := compiled_eq ▸ Baseline.rowsHold
 
-theorem generates : Rust.Generates candidate.compiled := compiled_eq ▸ Baseline.generates
-
-theorem dependencies : Rust.Ordered candidate.compiled := compiled_eq ▸ Baseline.dependencies
+theorem exportable : Rust.Exportable candidate.compiled := compiled_eq ▸ Baseline.exportable
 
 theorem checked : Configured.Checked candidate elaborated Baseline.expected :=
-  ⟨soundness, completeness, mainCost, admitted, rowsHold, generates, dependencies⟩
+  { soundness, completeness, mainCost, admitted, rowsHold, exportable }
 
 #print axioms checked
 

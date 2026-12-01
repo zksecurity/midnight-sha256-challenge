@@ -40,10 +40,8 @@ theorem completeness : FormalCircuit.Completeness (elaborated := elaborated) con
 theorem mainCost : RowResources.measure candidate.compiled = claimed := sorry
 theorem admitted : Admitted candidate.compiled := sorry
 theorem rowsHold : Rust.RowsHold candidate.compiled := sorry
-theorem generates : Rust.Generates candidate.compiled := sorry
-theorem dependencies : Rust.Ordered candidate.compiled := sorry
+theorem exportable : Rust.Exportable candidate.compiled := sorry
 
-theorem checked : Configured.Checked candidate elaborated claimed :=
-  ⟨soundness, completeness, mainCost, admitted, rowsHold, generates, dependencies⟩
+theorem checked : Configured.Checked candidate elaborated claimed := sorry
 
 end Solution.MidnightSHA256Pareto
