@@ -1,8 +1,7 @@
 import Challenge.MidnightSHA256MultiBlock.BaselineChecked
 
-/-! The 134-byte baseline: the stock synthesis at k = 13 under the Simple planner. Draft: the two
-`sorry`s are what remains, copy and read provenance of the data path and the admission
-certificate. -/
+/-! The 134-byte baseline: the stock synthesis at k = 13 under the Simple planner. Draft: the one
+`sorry` is the admission certificate. -/
 namespace Solution.MidnightSHA256MultiBlock
 
 open Halo2 Midnight Challenge.MidnightSHA256MultiBlock
@@ -13,12 +12,9 @@ open Challenge.Instances.MidnightSHA256MultiBlock.Interface
 def Config : Type := ConfigureCounts
 def configure : Unit → Configure F Config := SHA256.Semantics.Preimage.configure
 def synthesize : Config → Var Input F → Circuit F (Var Output F) := ConfiguredBaseline.synthesizeFrom
-theorem consumed (self : RegionIndex) :
-    (ConfiguredBaseline.main.operations self).ConsumedCellsAssigned self [] := sorry
-
 noncomputable instance elaborated :
     ElaboratedCircuit F Unit Config Input Output configure synthesize :=
-  Elaborated.elaborated consumed
+  Elaborated.elaborated
 def k : Nat := 13
 def planner : Challenge.MidnightSHA256Pareto.Rust.Planner := .simple
 def inputCells : InputCells := ConfiguredBaseline.inputCells
@@ -51,6 +47,6 @@ theorem copyable : Copyable candidate.compiled.source candidate.inputCells :=
   ConfiguredBaseline.copyable
 
 theorem checked : Configured.Checked candidate elaborated claimed :=
-  BaselineChecked.checked consumed certificate
+  BaselineChecked.checked certificate
 
 end Solution.MidnightSHA256MultiBlock

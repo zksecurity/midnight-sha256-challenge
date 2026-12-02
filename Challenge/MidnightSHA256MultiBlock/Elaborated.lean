@@ -1,11 +1,12 @@
 import Challenge.MidnightSHA256MultiBlock.ConfiguredBaseline
 import Midnight.SHA256.MultiBlock.Structural
 import Midnight.SHA256.Semantics.StructuralBase
+import Midnight.SHA256.MultiBlock.Consumption
 
 /-! Clean's elaborated structure for the stock 134-byte candidate, as at 24 bytes
 (`MidnightSHA256Pareto.ConfiguredBaseline.elaborated`), from the checked region facts
-(`MultiBlock.Structural`) and the 1,932-region count. Copy and read provenance
-(`ConsumedCellsAssigned`) is still a hypothesis. -/
+(`MultiBlock.Structural`), copy and read provenance (`Semantics.Consumption.consumed`) and the
+1,932-region count. -/
 namespace Challenge.MidnightSHA256MultiBlock.Elaborated
 open Halo2 Midnight Midnight.SHA256 Midnight.SHA256.MultiBlock
 open Challenge.Instances.MidnightSHA256MultiBlock ConfiguredBaseline
@@ -132,8 +133,12 @@ theorem main_regions (self : RegionIndex) : (main.operations self).regionCount =
   rw [main_split, Operations.regionCount_append, Placement.synthesize_regions, tables_eq]
   rfl
 
-/-- Clean's elaborated structure, given copy and read provenance of the data path. -/
-@[implicit_reducible] noncomputable def elaborated
+theorem main_consumed (self : RegionIndex) : (main.operations self).ConsumedCellsAssigned self [] := by
+  rw [main_split]
+  exact Semantics.Consumption.consumed self
+
+/-- Clean's elaborated structure, from any proof of the data path's copy and read provenance. -/
+@[implicit_reducible] noncomputable def elaboratedOf
     (consumed : ∀ self, (main.operations self).ConsumedCellsAssigned self []) :
     ElaboratedCircuit F Unit ConfigureCounts Interface.Input Interface.Output
       SHA256.Semantics.Preimage.configure synthesizeFrom where
@@ -242,5 +247,10 @@ theorem main_regions (self : RegionIndex) : (main.operations self).regionCount =
   synthesisSummary start input i :=
     FloorPlanner.synthesisSummary ((synthesizeFrom start input).operations i)
   synthesisSummary_eq _ _ _ := rfl
+
+@[implicit_reducible] noncomputable def elaborated :
+    ElaboratedCircuit F Unit ConfigureCounts Interface.Input Interface.Output
+      SHA256.Semantics.Preimage.configure synthesizeFrom :=
+  elaboratedOf main_consumed
 
 end Challenge.MidnightSHA256MultiBlock.Elaborated
