@@ -5,10 +5,11 @@ import MidnightSHA256Pareto.Cost
 /-!
 Trusted statements for the `MidnightSHA256Pareto` instance; the solution gives every hole under
 `Solution.MidnightSHA256Pareto` exactly these types. Soundness and completeness are Clean's own
-statements at the config Rust synthesizes with, the extractor, assumptions and spec fixed by
-`Interface`; the Rust theorems are about the circuit with the digest published
+statements at the config Rust synthesizes with, the assumptions and spec fixed by `Interface`, and
+the extractor reading the cells `inputCells` declares: byte `i` of the message, region index counted
+from the circuit's first region. The Rust theorems are about the circuit with the digest published
 (`Configured.publish`). There is no `formalCircuit`: Clean's structure quantifies over every
-config, and the fixed extractor reads this one's cells. The other theorems are what Rust's keygen
+config, and the declared cells are this one's. The other theorems are what Rust's keygen
 and prover need beyond Clean; soundness assumes none of them. Copy `candidate` verbatim, since the
 statements mention it, so the comparator compares its value, and vk-export derives the key from it;
 it is an `abbrev` because a `def`'s reducibility height would depend on the holes. `checked` keeps
@@ -26,15 +27,19 @@ def synthesize : Config → Var Input F → Circuit F (Var Output F) := sorry
 instance elaborated : ElaboratedCircuit F Unit Config Input Output configure synthesize := sorry
 def k : Nat := sorry
 def planner : Rust.Planner := sorry
+def inputCells : InputCells := sorry
 
 abbrev candidate : Configured.Candidate :=
-  { Config := Config, configure := configure, synthesize := synthesize, k := k, planner := planner }
+  { Config := Config, configure := configure, synthesize := synthesize, k := k, planner := planner,
+    inputCells := inputCells }
 
 theorem soundness : FormalCircuit.Soundness (elaborated := elaborated) configure synthesize
-    candidate.config extract (EnvAssumptions (Rust.usableRows candidate.compiled))
+    candidate.config (extract candidate.inputCells)
+    (EnvAssumptions (Rust.usableRows candidate.compiled))
     Assumptions Spec := sorry
 theorem completeness : FormalCircuit.Completeness (elaborated := elaborated) configure synthesize
-    candidate.config extract (EnvAssumptions (Rust.usableRows candidate.compiled))
+    candidate.config (extract candidate.inputCells)
+    (EnvAssumptions (Rust.usableRows candidate.compiled))
     Assumptions ProverAssumptions ProverSpec := sorry
 
 theorem mainCost : RowResources.measure candidate.compiled = claimed := sorry

@@ -1,8 +1,9 @@
 import Midnight.SHA256.Semantics.Formal
 
 /-! The fixed statement: the circuit outputs the SHA-256 digest of a private 24-byte message. The
-extractor, assumptions and spec are fixed here, so a candidate cannot redefine the relation; the
-contract publishes the output on instance column 1. -/
+assumptions and spec are fixed here, so a candidate cannot redefine the relation; the contract
+publishes the output on instance column 1. The candidate declares where the message sits
+(`InputCells`); the extractor reads exactly those cells. -/
 namespace Challenge.Instances.MidnightSHA256Pareto.Interface
 open Halo2 Midnight Midnight.SHA256.Semantics
 
@@ -13,9 +14,20 @@ abbrev Output : TypeMap := fields 32
 /-- The private message. -/
 abbrev Witness : TypeMap := fun _ => SHA256.Spec.Message
 
-/-- The message from the cells the native circuit assigns it, whatever circuit is submitted. -/
-def extract (_ : Var Input F) (region : RegionIndex) (env : Placed Environment F) : Witness F :=
-  Preimage.extractedMessage region env
+/-- Where message byte `i` sits, with the region index counted from the circuit's first region.
+No side condition is needed: completeness makes each cell hold the honest byte for every message,
+which only a cell the circuit assigns from the message can, and soundness makes the constraints
+determine it. -/
+abbrev InputCells := Fin 24 → Cell
+
+/-- The cell `cell` declares when the circuit starts at region `self`. -/
+def InputCells.locate (self : RegionIndex) (cell : Cell) : Cell :=
+  { cell with regionIndex := self + cell.regionIndex }
+
+/-- The message from the declared cells. -/
+def extract (cells : InputCells) (_ : Var Input F) (self : RegionIndex)
+    (env : Placed Environment F) : Witness F :=
+  Vector.ofFn fun i => ((InputCells.locate self (cells i)).eval env.place env.env).val
 
 /-- Only Rust's usable-row count may be assumed; tables and wrapping must come from constraints. -/
 def EnvAssumptions (usableRows : Nat) (env : Placed Environment F) : Prop :=

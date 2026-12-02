@@ -22,15 +22,19 @@ noncomputable instance elaborated :
   MinDegree.elaborated
 def k : Nat := 13
 def planner : Rust.Planner := .simple
+def inputCells : InputCells := ConfiguredBaseline.inputCells
 
 abbrev candidate : Configured.Candidate :=
-  { Config := Config, configure := configure, synthesize := synthesize, k := k, planner := planner }
+  { Config := Config, configure := configure, synthesize := synthesize, k := k, planner := planner,
+    inputCells := inputCells }
 
 theorem soundness : FormalCircuit.Soundness (elaborated := elaborated) configure synthesize
-    candidate.config extract (EnvAssumptions (Rust.usableRows candidate.compiled))
+    candidate.config (extract candidate.inputCells)
+    (EnvAssumptions (Rust.usableRows candidate.compiled))
     Assumptions Spec := MinDegree.soundness
 theorem completeness : FormalCircuit.Completeness (elaborated := elaborated) configure synthesize
-    candidate.config extract (EnvAssumptions (Rust.usableRows candidate.compiled))
+    candidate.config (extract candidate.inputCells)
+    (EnvAssumptions (Rust.usableRows candidate.compiled))
     Assumptions ProverAssumptions ProverSpec := MinDegree.completeness
 
 theorem mainCost : RowResources.measure candidate.compiled = claimed := MinDegree.mainCost

@@ -137,7 +137,8 @@ end Extend
 /-- The baseline with `extra` configured after SHA-256. -/
 def candidate (extra : Configure F Unit) : Configured.Candidate :=
   { Config := ConfigureCounts, configure := extend Preimage.configure extra,
-    synthesize := ConfiguredBaseline.synthesizeFrom, k := 13 }
+    synthesize := ConfiguredBaseline.synthesizeFrom, k := 13,
+    inputCells := ConfiguredBaseline.inputCells }
 
 theorem config_eq (extra : Configure F Unit) :
     (candidate extra).config = ({} : ConfigureCounts) := by
@@ -152,7 +153,8 @@ theorem soundness (extra : Configure F Unit)
     FormalCircuit.Soundness
       (elaborated := elaborated ConfiguredBaseline.elaborated extra constants)
       (candidate extra).configure (candidate extra).synthesize (candidate extra).config
-      Interface.extract (Interface.EnvAssumptions (Rust.usableRows (candidate extra).compiled))
+      (Interface.extract (candidate extra).inputCells)
+      (Interface.EnvAssumptions (Rust.usableRows (candidate extra).compiled))
       Interface.Assumptions Interface.Spec := by
   have base := ConfiguredBaseline.soundness
   rw [ConfiguredBaseline.config_eq] at base
@@ -167,7 +169,8 @@ theorem completeness (extra : Configure F Unit)
     FormalCircuit.Completeness
       (elaborated := elaborated ConfiguredBaseline.elaborated extra constants)
       (candidate extra).configure (candidate extra).synthesize (candidate extra).config
-      Interface.extract (Interface.EnvAssumptions (Rust.usableRows (candidate extra).compiled))
+      (Interface.extract (candidate extra).inputCells)
+      (Interface.EnvAssumptions (Rust.usableRows (candidate extra).compiled))
       Interface.Assumptions Interface.ProverAssumptions Interface.ProverSpec := by
   have base := ConfiguredBaseline.completeness
   rw [ConfiguredBaseline.config_eq] at base

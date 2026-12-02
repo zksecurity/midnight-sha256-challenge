@@ -455,9 +455,54 @@ theorem publish_main : publish main = Preimage.assertion := by
 
 /-! ## The candidate -/
 
+/-- Byte `i` in region `i`, advice column 1, row 0, where `WitnessCircuit.assignBytes` puts it. -/
+def inputCells : Interface.InputCells := fun i => Cell.of i.val 0 (⟨1⟩ : Column .advice)
+
+private theorem loop_output (items : List (WitgenIR F 1)) (initial : Array (AssignedCell F))
+    (cache : WitnessCircuit.Cache) (self : RegionIndex) :
+    (Inputs.loop items initial cache).output self =
+      (initial ++ ((List.range items.length).map
+        fun j => AssignedCell.of (self + j) 0 (⟨1⟩ : Column .advice)).toArray, cache) := by
+  induction items generalizing initial self with
+  | nil => simp; rfl
+  | cons item items ih =>
+    unfold Inputs.loop at ih ⊢
+    rw [WitnessBuild.forIn_yield_cons, WitnessBuild.bind_output,
+      show (Inputs.appendAssigned item initial cache).output self =
+        (initial.push (.of self 0 (⟨1⟩ : Column .advice)), cache) from
+        Inputs.appendAssigned_output item initial cache self,
+      show (Inputs.appendAssigned item initial cache).nextRegionIndex self = self + 1 from rfl, ih]
+    congr 1
+    apply Array.ext'
+    simp only [Array.toList_append, Array.toList_push, List.length_cons,
+      List.range_succ_eq_map, List.map_cons, List.map_map, Function.comp_def, List.append_assoc,
+      List.singleton_append, Nat.add_zero, Nat.succ_eq_add_one]
+    refine congrArg _ (congrArg _ (List.map_congr_left fun j _ => ?_))
+    rw [Nat.add_assoc, Nat.add_comm 1 j]
+
+/-- The cells `assignBytes` returns are the ones `inputCells` declares. -/
+private theorem assignBytes_cell (self : RegionIndex) (i : Fin 24) :
+    ((WitnessCircuit.assignBytes Preimage.privatePrograms []).output self).1[i.val]! =
+      AssignedCell.of (self + i.val) 0 (⟨1⟩ : Column .advice) := by
+  rw [Inputs.source_loop]
+  change ((Inputs.loop _ #[] []).output self).1[i.val]! = _
+  rw [loop_output]
+  simp
+
+/-- The declared cells read what Clean-midnight's extractor reads, so the native proofs carry over. -/
+theorem extract_inputCells (self : RegionIndex) (env : Placed Environment F) :
+    Interface.extract inputCells () self env = Preimage.extractedMessage self env := by
+  apply Vector.ext
+  intro i hi
+  simp only [Interface.extract, Vector.getElem_ofFn, Preimage.extractedMessage,
+    Body.extractedMessage, BodyInput.extractMessage, Vector.getElem_mapFinRange,
+    PrepareCircuit.cellValue]
+  rw [assignBytes_cell self ⟨i, hi⟩]
+  rfl
+
 def candidate : Configured.Candidate :=
   { Config := ConfigureCounts, configure := Preimage.configure, synthesize := synthesizeFrom,
-    k := 13 }
+    k := 13, inputCells }
 
 private theorem bind_plan {α β : Type} (p : Configure F α) (f : α → Configure F β)
     (counts : ConfigureCounts) :
@@ -597,7 +642,7 @@ theorem main_complete (self : RegionIndex) (env : Placed ProverEnvironment F)
   exact satisfied
 
 theorem soundness : FormalCircuit.Soundness (elaborated := elaborated) candidate.configure
-    candidate.synthesize candidate.config Interface.extract
+    candidate.synthesize candidate.config (Interface.extract inputCells)
     (Interface.EnvAssumptions (Rust.usableRows candidate.compiled))
     Interface.Assumptions Interface.Spec := by
   rw [config_eq]
@@ -605,12 +650,12 @@ theorem soundness : FormalCircuit.Soundness (elaborated := elaborated) candidate
   change Constraints env.place env.env ((synthesizeFrom {} input).operations i) i at satisfied
   rw [synthesizeFrom_empty] at satisfied
   change Interface.Spec _ (eval env ((synthesizeFrom {} input).output i))
-    (Preimage.extractedMessage i env)
-  rw [synthesizeFrom_empty]
+    (Interface.extract inputCells () i env)
+  rw [synthesizeFrom_empty, extract_inputCells]
   exact main_sound i env (capacity rows) satisfied
 
 theorem completeness : FormalCircuit.Completeness (elaborated := elaborated) candidate.configure
-    candidate.synthesize candidate.config Interface.extract
+    candidate.synthesize candidate.config (Interface.extract inputCells)
     (Interface.EnvAssumptions (Rust.usableRows candidate.compiled))
     Interface.Assumptions Interface.ProverAssumptions Interface.ProverSpec := by
   rw [config_eq]
@@ -618,7 +663,7 @@ theorem completeness : FormalCircuit.Completeness (elaborated := elaborated) can
   change ExtendsWitnesses env.place env.env ((synthesizeFrom {} input).operations i) i at witnesses
   rw [synthesizeFrom_empty] at witnesses
   obtain ⟨satisfied, extracted⟩ := main_complete i env (capacity rows) bytes witnesses
-  refine ⟨?_, extracted⟩
+  refine ⟨?_, (extract_inputCells i env.toEnvironment).trans extracted⟩
   change Constraints env.place env.env.toEnvironment ((synthesizeFrom {} input).operations i) i
   rw [synthesizeFrom_empty]
   exact satisfied

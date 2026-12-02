@@ -8,7 +8,8 @@ import Clean.Halo2.WitnessExecution.Bridge
 synthesis returns the digest cells; the contract publishes them on instance column 1 (`publish`), so
 the Rust circuit is the candidate's synthesis followed by the fixed public copies. `Checked` is the
 contract: Clean's own soundness and completeness with every challenge parameter fixed, plus Rust's
-obligations on the published circuit, none of which soundness assumes. `Checked.sound`,
+obligations on the published circuit, none of which soundness assumes. The candidate declares
+where its message sits, and the extractor reads those cells. `Checked.sound`,
 `Checked.complete`, `Checked.generates` and `Checked.generated` are what they give the verifier and
 the prover. The contract checks no key; vk-export derives it outside. -/
 namespace Challenge.MidnightSHA256Pareto.Configured
@@ -333,6 +334,8 @@ structure Candidate where
   synthesize : Config → Var Interface.Input F → Circuit F (Var Interface.Output F)
   k : Nat
   planner : Rust.Planner := .simple
+  /-- Where the synthesis assigns the 24 message bytes; the extractor reads these cells. -/
+  inputCells : Interface.InputCells
 
 /-- Rust configures an empty constraint system and synthesizes with the config that returns. -/
 def Candidate.config (c : Candidate) : c.Config := ((c.configure ()).run {}).1
@@ -355,6 +358,10 @@ def Candidate.compiled (c : Candidate) : Rust.Candidate where
 
 /-- Lets tools written for Rust candidates, such as vk-export, read these. -/
 instance : Coe Candidate Rust.Candidate := ⟨Candidate.compiled⟩
+
+/-- The message the declared cells hold in Rust's circuit at its placement. -/
+def Candidate.message (c : Candidate) (env : Environment F) : SHA256.Spec.Message :=
+  Interface.extract c.inputCells () 0 ⟨Rust.place c.compiled, env⟩
 
 theorem Candidate.config_eq_output (c : Candidate) :
     c.config = (c.configure ()).output {} := by
@@ -385,10 +392,11 @@ structure Checked (c : Candidate)
       c.configure c.synthesize)
     (claim : RowResources.Vector) : Prop where
   soundness : FormalCircuit.Soundness (elaborated := elaborated) c.configure c.synthesize c.config
-    Interface.extract (Interface.EnvAssumptions (Rust.usableRows c.compiled))
+    (Interface.extract c.inputCells) (Interface.EnvAssumptions (Rust.usableRows c.compiled))
     Interface.Assumptions Interface.Spec
   completeness : FormalCircuit.Completeness (elaborated := elaborated) c.configure c.synthesize
-    c.config Interface.extract (Interface.EnvAssumptions (Rust.usableRows c.compiled))
+    c.config (Interface.extract c.inputCells)
+    (Interface.EnvAssumptions (Rust.usableRows c.compiled))
     Interface.Assumptions Interface.ProverAssumptions Interface.ProverSpec
   mainCost : RowResources.measure c.compiled = claim
   admitted : Admitted c.compiled
@@ -426,11 +434,11 @@ private theorem public_iff (env : Placed Environment F) (digest : Var Interface.
     rw [published j h, value j h, copies j h]
 
 /-- For the verifier: Rust's circuit at its placement holds only if instance column 1 carries the
-SHA-256 of the byte message the fixed extractor reads from the circuit's own cells. -/
+SHA-256 of the byte message in the cells the candidate declares. -/
 theorem Checked.sound {c : Candidate} {e} {claim : RowResources.Vector} (h : Checked c e claim)
     (env : Environment F) (rows : env.usableRows = Rust.usableRows c.compiled)
     (constraints : Constraints (Rust.place c.compiled) env (Rust.operations c.compiled) 0) :
-    Preimage.assertionSpec (Preimage.extractWitness 0 ⟨Rust.place c.compiled, env⟩) := by
+    Preimage.assertionSpec (c.message env, Preimage.publicDigest env) := by
   obtain ⟨own, copies⟩ :=
     (publish_constraints (Rust.place c.compiled) (c.synthesize c.config ()) env 0).mp constraints
   have spec := h.soundness 0 ⟨Rust.place c.compiled, env⟩ () rows trivial own
@@ -440,7 +448,7 @@ theorem Checked.sound {c : Candidate} {e} {claim : RowResources.Vector} (h : Che
   exact ⟨bytes, (public_iff ⟨Rust.place c.compiled, env⟩ _ _ value).mpr copies⟩
 
 /-- For the honest prover: from a byte message whose digest is on instance column 1, its witness
-satisfies Clean's constraints of Rust's circuit, and the extractor reads its message back. -/
+satisfies Clean's constraints of Rust's circuit, and the declared cells hold its message. -/
 theorem Checked.complete {c : Candidate} {e} {claim : RowResources.Vector}
     (h : Checked c e claim) (env : ProverEnvironment F)
     (rows : env.usableRows = Rust.usableRows c.compiled)
@@ -449,16 +457,14 @@ theorem Checked.complete {c : Candidate} {e} {claim : RowResources.Vector}
       SHA256.Spec.digest (Preimage.hintMessage env.hint))
     (witnesses : ExtendsWitnesses (Rust.place c.compiled) env (Rust.operations c.compiled) 0) :
     Constraints (Rust.place c.compiled) env.toEnvironment (Rust.operations c.compiled) 0 ∧
-      Preimage.extractedMessage 0 ⟨Rust.place c.compiled, env.toEnvironment⟩ =
-        Preimage.hintMessage env.hint ∧
+      c.message env.toEnvironment = Preimage.hintMessage env.hint ∧
       Preimage.assertionSpec
-        (Preimage.extractWitness 0 ⟨Rust.place c.compiled, env.toEnvironment⟩) := by
+        (c.message env.toEnvironment, Preimage.publicDigest env.toEnvironment) := by
   have own := (publish_witnesses (Rust.place c.compiled) (c.synthesize c.config ()) env 0).mp
     witnesses
   obtain ⟨constraints, extracted⟩ :=
     h.completeness 0 ⟨Rust.place c.compiled, env⟩ () own rows trivial bytes
-  have extracted' : Preimage.extractedMessage 0 ⟨Rust.place c.compiled, env.toEnvironment⟩ =
-      Preimage.hintMessage env.hint := extracted
+  have extracted' : c.message env.toEnvironment = Preimage.hintMessage env.hint := extracted
   have constraints' : Constraints (Rust.place c.compiled) env.toEnvironment
       ((c.synthesize c.config ()).operations 0) 0 := constraints
   have spec := h.soundness 0 ⟨Rust.place c.compiled, env.toEnvironment⟩ () rows trivial
@@ -466,13 +472,13 @@ theorem Checked.complete {c : Candidate} {e} {claim : RowResources.Vector}
   rw [e.output_eq] at spec
   obtain ⟨_, value⟩ := spec
   have copies := (public_iff ⟨Rust.place c.compiled, env.toEnvironment⟩ _ _ value).mp (by
-    rw [show Interface.extract () 0 ⟨Rust.place c.compiled, env.toEnvironment⟩ =
+    rw [show Interface.extract c.inputCells () 0 ⟨Rust.place c.compiled, env.toEnvironment⟩ =
       Preimage.hintMessage env.hint from extracted']
     exact digest)
   refine ⟨(publish_constraints (Rust.place c.compiled) (c.synthesize c.config ())
     env.toEnvironment 0).mpr ⟨constraints', copies⟩, extracted', ?_⟩
-  show SHA256.Spec.Bytes (Preimage.extractedMessage 0 _) ∧
-    Preimage.publicDigest env.toEnvironment = SHA256.Spec.digest (Preimage.extractedMessage 0 _)
+  show SHA256.Spec.Bytes (c.message _) ∧
+    Preimage.publicDigest env.toEnvironment = SHA256.Spec.digest (c.message _)
   rw [extracted']
   exact ⟨bytes, digest⟩
 
@@ -540,14 +546,14 @@ theorem Checked.generates {c : Candidate} {e} {claim : RowResources.Vector}
     ((Rust.operations c.compiled).assignments_separate_tables (Rust.place c.compiled) 0 [] hpubFixed)).2
 
 /-- For the honest prover's tooling: from a byte message, the generated witness extends the
-operations', satisfies Rust's circuit with its every-row meaning, reads the message back and
-publishes its digest. -/
+operations', satisfies Rust's circuit with its every-row meaning, holds the message in the declared
+cells and publishes its digest. -/
 theorem Checked.generated {c : Candidate} {e} {claim : RowResources.Vector}
     (h : Checked c e claim) (message : SHA256.Spec.Message) (bytes : SHA256.Spec.Bytes message) :
     let env := Rust.generated c.compiled message
     ExtendsWitnesses (Rust.place c.compiled) env (Rust.operations c.compiled) 0 ∧
       Rust.Satisfied c.compiled env.toEnvironment ∧
-      Preimage.extractedMessage 0 ⟨Rust.place c.compiled, env.toEnvironment⟩ = message ∧
+      c.message env.toEnvironment = message ∧
       Preimage.publicDigest env.toEnvironment = SHA256.Spec.digest message := by
   intro env
   have witnesses := h.generates message

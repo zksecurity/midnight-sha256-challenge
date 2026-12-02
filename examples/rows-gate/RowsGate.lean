@@ -351,13 +351,13 @@ theorem usable : Rust.usableRows candidate.compiled =
   exact same.usable
 
 theorem soundness : FormalCircuit.Soundness (elaborated := elaborated) candidate.configure
-    candidate.synthesize candidate.config Interface.extract
+    candidate.synthesize candidate.config (Interface.extract candidate.inputCells)
     (Interface.EnvAssumptions (Rust.usableRows candidate.compiled))
     Interface.Assumptions Interface.Spec :=
   BaselineTransfer.soundness extra constants usable
 
 theorem completeness : FormalCircuit.Completeness (elaborated := elaborated) candidate.configure
-    candidate.synthesize candidate.config Interface.extract
+    candidate.synthesize candidate.config (Interface.extract candidate.inputCells)
     (Interface.EnvAssumptions (Rust.usableRows candidate.compiled))
     Interface.Assumptions Interface.ProverAssumptions Interface.ProverSpec :=
   BaselineTransfer.completeness extra constants usable
