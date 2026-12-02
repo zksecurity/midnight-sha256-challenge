@@ -11,7 +11,7 @@ relaxedAutoImplicit = false
 [[require]]
 name = "CleanMidnight"
 git = "https://github.com/zksecurity/clean-midnight"
-rev = "a1b0d6e348270cb9f6db9707001ff4509d9a390a"
+rev = "e5116b17ef4b71661ce34c9f753671fae57651e4"
 
 # The contract, the modules the verifier compiles into the formalization.
 [[lean_lib]]
