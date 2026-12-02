@@ -66,9 +66,11 @@ def regionFixedValue (place : RegionIndex → Nat) :
   | _ :: rest, self, column, row => regionFixedValue place rest self column row
 
 /-- The prover's initial environment after keygen: zero advice, frozen fixed columns (loaded tables
-with row-0 default fill, and explicit `assignFixed` constants on non-table fixed columns), public
-digest on instance column 1, and the private message in the hint. -/
-def initial (candidate : Candidate) (message : Message) : ProverEnvironment F where
+with row-0 default fill, and explicit `assignFixed` constants on non-table fixed columns), `digest`
+on instance column 1, and `hint`. Only these two depend on the message, so other message lengths
+reuse it. -/
+def initialWith (candidate : Candidate) (digest : Vector Nat 32) (hint : ProverHint F) :
+    ProverEnvironment F where
   get column row := match column.kind with
     | .advice => 0
     | .fixed =>
@@ -78,9 +80,13 @@ def initial (candidate : Candidate) (message : Message) : ProverEnvironment F wh
           regionFixedValue (place candidate) (operations candidate) 0 column.index row.toNat
         else if row.toNat < values.length then values[row.toNat]! else values[0]!
     | .instance => if column.index = 1 ∧ 0 ≤ row ∧ row.toNat < 32 then
-        ((Spec.digest message).toArray[row.toNat]! : F) else 0
+        (digest.toArray[row.toNat]! : F) else 0
   usableRows := usableRows candidate
-  hint := WitnessInitial.hintFor message
+  hint := hint
+
+/-- The 24-byte message's digest and hint. -/
+def initial (candidate : Candidate) (message : Message) : ProverEnvironment F :=
+  initialWith candidate (Spec.digest message) (WitnessInitial.hintFor message)
 
 def assignments (candidate : Candidate) : List (Assignment F) :=
   Operations.assignments (place candidate) (operations candidate) 0
@@ -103,6 +109,10 @@ def copiesUnwritten (ops : Operations F) (column : Nat) : Bool :=
   (operationDeclaredCopies ops).any fun (left, right) => [left, right].any fun
     | .cell cell => cell.column == ⟨.fixed, column⟩ && !written cell
     | _ => false
+
+def generatedWith (candidate : Candidate) (digest : Vector Nat 32) (hint : ProverHint F) :
+    ProverEnvironment F :=
+  Execute.run (place candidate) (assignments candidate) (initialWith candidate digest hint)
 
 def generated (candidate : Candidate) (message : Message) : ProverEnvironment F :=
   Execute.run (place candidate) (assignments candidate) (initial candidate message)
@@ -1019,13 +1029,14 @@ theorem fixed_assignments_agree (candidate : Candidate)
     (starts_sharedColumnIntervalsDisjoint candidate) hr₁ hr₂ hm₁ hm₂ hrowEq
 
 /-- Under `FixedWritesLawful`, every `assignFixed` in `operations candidate` agrees with the
-pre-loaded fixed column in `Rust.initial`. -/
-theorem initial_fixed_agree (candidate : Candidate) (message : Message)
+pre-loaded fixed column in `Rust.initialWith`. -/
+theorem initialWith_fixed_agree (candidate : Candidate) (digest : Vector Nat 32)
+    (hint : ProverHint F)
     (hlawful : (operations candidate).FixedWritesLawful []) :
     ∀ a ∈ assignments candidate, Determined.nonAdvice a.destination →
-      ∀ env : ProverEnvironment F, AgreesOn Determined.nonAdvice (initial candidate message) env →
+      ∀ env : ProverEnvironment F, AgreesOn Determined.nonAdvice (initialWith candidate digest hint) env →
         (a.program.eval ⟨place candidate, env⟩)[0] =
-          (initial candidate message).read a.destination := by
+          (initialWith candidate digest hint).read a.destination := by
   intro a ha hnonAdv env _
   have hnotInst := (operations candidate).assignments_not_instance (place candidate) 0 a ha
   have hkind : a.destination.1.kind = .fixed := by
@@ -1044,7 +1055,7 @@ theorem initial_fixed_agree (candidate : Candidate) (message : Message)
     fun ht => List.disjoint_left.mp hlawful.loadedTableColumns_disjoint_regionFixedColumns ht hcolRegion
   have htv : tableValues (operations candidate) col₁.index = [] :=
     tableValues_eq_nil_of_not_mem_loaded (operations candidate) col₁ hnotTable
-  simp only [ProverEnvironment.read, initial, Column.toAny, htv, List.isEmpty_nil, ↓reduceIte,
+  simp only [ProverEnvironment.read, initialWith, Column.toAny, htv, List.isEmpty_nil, ↓reduceIte,
     Int.not_lt.mpr (Int.natCast_nonneg _), Int.toNat_natCast]
   obtain ⟨r₂, body₂, row₂, hr₂, hm₂, hrow₂⟩ := regionFixedValue_mem_of_exists
     (place candidate) (operations candidate) 0 col₁ (place candidate r₁ + row₁)
@@ -1056,13 +1067,14 @@ theorem initial_fixed_agree (candidate : Candidate) (message : Message)
     (starts_sharedColumnIntervalsDisjoint candidate) hr₁ hr₂ hm₁ hm₂ hrowEq
 
 /-- Under `FixedWritesLawful`, every `loadTable` in `operations candidate` is already satisfied by
-`Rust.initial`. -/
-theorem initial_tablesLoaded (candidate : Candidate) (message : Message)
+`Rust.initialWith`. -/
+theorem initialWith_tablesLoaded (candidate : Candidate) (digest : Vector Nat 32)
+    (hint : ProverHint F)
     (hlawful : (operations candidate).FixedWritesLawful []) :
-    (operations candidate).TablesLoaded (initial candidate message).toEnvironment := by
+    (operations candidate).TablesLoaded (initialWith candidate digest hint).toEnvironment := by
   suffices ∀ (ops : Operations F),
       (∀ t vs, .loadTable t vs ∈ ops → .loadTable t vs ∈ operations candidate) →
-      ops.TablesLoaded (initial candidate message).toEnvironment from
+      ops.TablesLoaded (initialWith candidate digest hint).toEnvironment from
     this (operations candidate) (fun _ _ h => h)
   intro ops hsub
   induction ops with
@@ -1080,12 +1092,25 @@ theorem initial_tablesLoaded (candidate : Candidate) (message : Message)
           hlawful.loadedTableColumns_nodup (hsub table values List.mem_cons_self) hempty
         constructor
         · intro r hr
-          simp [Environment.fixed, initial, Column.toAny, htv, hempty, hr,
+          simp [Environment.fixed, initialWith, Column.toAny, htv, hempty, hr,
             Int.not_lt.mpr (Int.natCast_nonneg r)]
         · intro _ r hge _
           have hnotlt : ¬ r < values.length := Nat.not_lt.mpr hge
-          simp [Environment.fixed, initial, Column.toAny, htv, hempty, hnotlt,
+          simp [Environment.fixed, initialWith, Column.toAny, htv, hempty, hnotlt,
             Int.not_lt.mpr (Int.natCast_nonneg r)]
+
+theorem initial_fixed_agree (candidate : Candidate) (message : Message)
+    (hlawful : (operations candidate).FixedWritesLawful []) :
+    ∀ a ∈ assignments candidate, Determined.nonAdvice a.destination →
+      ∀ env : ProverEnvironment F, AgreesOn Determined.nonAdvice (initial candidate message) env →
+        (a.program.eval ⟨place candidate, env⟩)[0] =
+          (initial candidate message).read a.destination :=
+  initialWith_fixed_agree candidate _ _ hlawful
+
+theorem initial_tablesLoaded (candidate : Candidate) (message : Message)
+    (hlawful : (operations candidate).FixedWritesLawful []) :
+    (operations candidate).TablesLoaded (initial candidate message).toEnvironment :=
+  initialWith_tablesLoaded candidate _ _ hlawful
 
 end FixedAgreement
 

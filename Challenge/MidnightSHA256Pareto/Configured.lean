@@ -559,10 +559,10 @@ theorem Checked.generated {c : Candidate} {e} {claim : RowResources.Vector}
   intro env
   have witnesses := h.generates message
   have hint : Preimage.hintMessage env.hint = message := by
-    simp only [env, Rust.generated, Halo2.Execute.run_hint, Rust.initial]
+    simp only [env, Rust.generated, Halo2.Execute.run_hint, Rust.initial, Rust.initialWith]
     exact WitnessInitial.hintFor_message message bytes
   have rows : env.usableRows = Rust.usableRows c.compiled := by
-    simp only [env, Rust.generated, Halo2.Execute.run_usableRows, Rust.initial]
+    simp only [env, Rust.generated, Halo2.Execute.run_usableRows, Rust.initial, Rust.initialWith]
   -- Rust's initial environment publishes the digest on the instance column as the backend's does.
   have digest : Preimage.publicDigest env.toEnvironment = SHA256.Spec.digest message := by
     have initial := WitnessInitial.public_digest (WitnessInitial.hintFor message)
@@ -574,7 +574,7 @@ theorem Checked.generated {c : Candidate} {e} {claim : RowResources.Vector}
     rw [show env.inst ⟨1⟩ i.val = (Rust.initial c.compiled message).inst ⟨1⟩ i.val from
       Halo2.Execute.run_instance (Rust.place c.compiled) 0
         (Rust.operations c.compiled) (Rust.initial c.compiled message) ⟨1⟩ i.val]
-    simp only [Rust.initial, WitnessInitial.initial, Environment.inst, Column.toAny,
+    simp only [Rust.initial, Rust.initialWith, WitnessInitial.initial, Environment.inst, Column.toAny,
       WitnessInitial.hintFor_message message bytes]
   have bytes' : SHA256.Spec.Bytes (Preimage.hintMessage env.hint) := by rw [hint]; exact bytes
   have digest' : Preimage.publicDigest env.toEnvironment =
