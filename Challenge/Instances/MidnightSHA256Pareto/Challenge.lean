@@ -46,6 +46,7 @@ theorem mainCost : RowResources.measure candidate.compiled = claimed := sorry
 theorem admitted : Admitted candidate.compiled := sorry
 theorem rowsHold : Rust.RowsHold candidate.compiled := sorry
 theorem exportable : Rust.Exportable candidate.compiled := sorry
+theorem copyable : Copyable candidate.compiled.source candidate.inputCells := sorry
 
 theorem checked : Configured.Checked candidate elaborated claimed := sorry
 

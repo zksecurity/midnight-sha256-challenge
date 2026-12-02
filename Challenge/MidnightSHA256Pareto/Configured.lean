@@ -402,6 +402,7 @@ structure Checked (c : Candidate)
   admitted : Admitted c.compiled
   rowsHold : Rust.RowsHold c.compiled
   exportable : Rust.Exportable c.compiled
+  copyable : Interface.Copyable c.compiled.source c.inputCells
   closed : Closed c elaborated := by exact ⟨⟨⟨⟩, rfl, rfl, rfl, rfl⟩, trivial⟩
 
 /-! ## What `Checked` gives -/

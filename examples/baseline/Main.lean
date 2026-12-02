@@ -41,8 +41,10 @@ theorem mainCost : RowResources.measure candidate.compiled = claimed := Configur
 theorem admitted : Admitted candidate.compiled := ConfiguredBaseline.admitted
 theorem rowsHold : Rust.RowsHold candidate.compiled := ConfiguredBaseline.rowsHold
 theorem exportable : Rust.Exportable candidate.compiled := ConfiguredBaseline.exportable
+theorem copyable : Copyable candidate.compiled.source candidate.inputCells :=
+  ConfiguredBaseline.copyable
 
 theorem checked : Configured.Checked candidate elaborated claimed :=
-  { soundness, completeness, mainCost, admitted, rowsHold, exportable }
+  { soundness, completeness, mainCost, admitted, rowsHold, exportable, copyable }
 
 end Solution.MidnightSHA256Pareto

@@ -1,4 +1,5 @@
 import Midnight.SHA256.Semantics.Formal
+import Midnight.Keygen.Configure
 
 /-! The fixed statement: the circuit outputs the SHA-256 digest of a private 24-byte message. The
 assumptions and spec are fixed here, so a candidate cannot redefine the relation; the contract
@@ -15,14 +16,17 @@ abbrev Output : TypeMap := fields 32
 abbrev Witness : TypeMap := fun _ => SHA256.Spec.Message
 
 /-- Where message byte `i` sits, with the region index counted from the circuit's first region.
-No side condition is needed: completeness makes each cell hold the honest byte for every message,
-which only a cell the circuit assigns from the message can, and soundness makes the constraints
-determine it. -/
+Completeness already makes each cell one the circuit assigns from the message, and soundness one
+the constraints determine; `Copyable` adds that a host circuit can copy it in. -/
 abbrev InputCells := Fin 24 → Cell
 
 /-- The cell `cell` declares when the circuit starts at region `self`. -/
 def InputCells.locate (self : RegionIndex) (cell : Cell) : Cell :=
   { cell with regionIndex := self + cell.regionIndex }
+
+/-- A host can wire the input only to advice cells in equality-enabled columns. -/
+def Copyable (source : Keygen.CS) (cells : InputCells) : Prop :=
+  ∀ i, (cells i).column.kind = .advice ∧ (cells i).column ∈ source.permutation.toList
 
 /-- The message from the declared cells. -/
 def extract (cells : InputCells) (_ : Var Input F) (self : RegionIndex)

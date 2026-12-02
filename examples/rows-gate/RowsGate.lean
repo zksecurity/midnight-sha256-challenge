@@ -375,4 +375,9 @@ theorem rowsHold : Rust.RowsHold candidate.compiled :=
 theorem exportable : Rust.Exportable candidate.compiled :=
   compiled_eq ▸ BaselineTransfer.exportable same
 
+/-- `source` keeps the native permutation columns. -/
+theorem copyable : Interface.Copyable candidate.compiled.source candidate.inputCells := by
+  rw [compiled_eq]
+  exact ConfiguredBaseline.copyable_of ConfiguredBaseline.column_one
+
 end RowsGate

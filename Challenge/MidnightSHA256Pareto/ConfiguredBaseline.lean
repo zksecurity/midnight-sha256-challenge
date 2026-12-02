@@ -678,8 +678,21 @@ theorem rowsHold : Rust.RowsHold candidate.compiled := compiled_eq ▸ Baseline.
 
 theorem exportable : Rust.Exportable candidate.compiled := compiled_eq ▸ Baseline.exportable
 
+/-- Advice column 1 is equality-enabled in the native configuration. -/
+theorem column_one : (⟨.advice, 1⟩ : AnyColumn) ∈ configured.permutation.toList := by
+  decide +kernel
+
+theorem copyable_of {source : Keygen.CS}
+    (column : (⟨.advice, 1⟩ : AnyColumn) ∈ source.permutation.toList) :
+    Interface.Copyable source inputCells :=
+  fun _ => ⟨rfl, column⟩
+
+theorem copyable : Interface.Copyable candidate.compiled.source inputCells := by
+  rw [compiled_eq]
+  exact copyable_of column_one
+
 theorem checked : Configured.Checked candidate elaborated Baseline.expected :=
-  { soundness, completeness, mainCost, admitted, rowsHold, exportable }
+  { soundness, completeness, mainCost, admitted, rowsHold, exportable, copyable }
 
 #print axioms checked
 

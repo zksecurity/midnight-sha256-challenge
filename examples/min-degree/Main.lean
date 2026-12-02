@@ -41,8 +41,10 @@ theorem mainCost : RowResources.measure candidate.compiled = claimed := MinDegre
 theorem admitted : Admitted candidate.compiled := MinDegree.compiledAdmitted
 theorem rowsHold : Rust.RowsHold candidate.compiled := MinDegree.rowsHold
 theorem exportable : Rust.Exportable candidate.compiled := MinDegree.exportable
+theorem copyable : Copyable candidate.compiled.source candidate.inputCells :=
+  MinDegree.copyable
 
 theorem checked : Configured.Checked candidate elaborated claimed :=
-  { soundness, completeness, mainCost, admitted, rowsHold, exportable }
+  { soundness, completeness, mainCost, admitted, rowsHold, exportable, copyable }
 
 end Solution.MidnightSHA256Pareto
