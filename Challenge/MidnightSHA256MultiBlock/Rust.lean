@@ -10,18 +10,26 @@ open Challenge.MidnightSHA256Pareto.Rust
 
 abbrev Message := Spec.Message
 
-/-- The 24-byte board's initial environment with the 134-byte digest on instance column 1 and
-the 134-byte message in the hint. -/
-def initial (candidate : Candidate) (message : Message) : ProverEnvironment F where
-  get column row := match column.kind with
-    | .instance => if column.index = 1 ∧ 0 ≤ row ∧ row.toNat < 32 then
-        ((Spec.digest message).toArray[row.toNat]! : F) else 0
-    | _ => (MidnightSHA256Pareto.Rust.initial candidate default).get column row
-  usableRows := usableRows candidate
-  hint := Preimage.hintFor message
+/-- The 24-byte board's initial environment with the 134-byte digest and hint. -/
+def initial (candidate : Candidate) (message : Message) : ProverEnvironment F :=
+  initialWith candidate (Spec.digest message) (Preimage.hintFor message)
 
 def generated (candidate : Candidate) (message : Message) : ProverEnvironment F :=
-  Execute.run (place candidate) (assignments candidate) (initial candidate message)
+  generatedWith candidate (Spec.digest message) (Preimage.hintFor message)
+
+/-- The initial environment publishes the message's digest. -/
+theorem initial_publicDigest (candidate : Candidate) (message : Message) :
+    SHA256.Semantics.Preimage.publicDigest (initial candidate message).toEnvironment =
+      Spec.digest message := by
+  unfold SHA256.Semantics.Preimage.publicDigest
+  apply Vector.ext
+  intro i hi
+  have bound : (Spec.digest message)[i] < BLS12_381.scalarFieldSize :=
+    (Spec.digest_byte_lt message ⟨i, hi⟩).trans (by norm_num [BLS12_381.scalarFieldSize])
+  simp only [Vector.getElem_ofFn, initial, initialWith, Environment.inst, Column.toAny,
+    Int.natCast_nonneg, Int.toNat_natCast, hi, and_self, ↓reduceIte]
+  rw [getElem!_pos _ i (by simpa using hi), Vector.getElem_toArray, ZMod.val_natCast,
+    Nat.mod_eq_of_lt bound]
 
 /-- Rust's every-row meaning that no Clean operation states, owed for every honest witness. -/
 def RowsHold (candidate : Candidate) : Prop :=
