@@ -1,8 +1,8 @@
 import Challenge.MidnightSHA256MultiBlock.RowsHold
 
-/-! The 134-byte baseline: the stock synthesis at k = 13 under the Simple planner. Draft: the three
-`sorry`s are what remains, the elaborated structure (its structural facts at 1,932 regions), the
-used rows (5,745, measured) and the admission certificate. -/
+/-! The 134-byte baseline: the stock synthesis at k = 13 under the Simple planner. Draft: the
+`sorry`s are what remains, the elaborated structure (its structural facts at 1,932 regions) and the
+admission certificate. -/
 namespace Solution.MidnightSHA256MultiBlock
 
 open Halo2 Midnight Challenge.MidnightSHA256MultiBlock
@@ -23,9 +23,6 @@ abbrev candidate : Configured.Candidate :=
   { Config := Config, configure := configure, synthesize := synthesize, k := k, planner := planner,
     inputCells := inputCells }
 
-theorem usedRows :
-    Challenge.MidnightSHA256Pareto.RowResources.usedRows candidate.compiled = 5745 := sorry
-
 theorem certificate : Nonempty (Chips.CertifiedCircuit.Certificate candidate.compiled.source
     (Challenge.MidnightSHA256Pareto.Rust.operations candidate.compiled) 13
     (Challenge.MidnightSHA256Pareto.Rust.layoutPlanner candidate.compiled)) := sorry
@@ -40,9 +37,9 @@ theorem completeness : FormalCircuit.Completeness (elaborated := elaborated) con
     Assumptions ProverAssumptions ProverSpec := ConfiguredBaseline.completeness elaborated
 
 theorem mainCost : Challenge.MidnightSHA256Pareto.RowResources.measure candidate.compiled =
-    claimed := Baseline.measure_eq usedRows
+    claimed := Baseline.mainCost
 theorem admitted : Challenge.MidnightSHA256Pareto.Admitted candidate.compiled :=
-  Baseline.admitted_of certificate usedRows
+  Baseline.admitted_of certificate Baseline.usedRows_eq
 theorem rowsHold : Rust.RowsHold candidate.compiled := RowsHold.rowsHold
 theorem exportable : Challenge.MidnightSHA256Pareto.Rust.Exportable candidate.compiled :=
   Exportable.exportable

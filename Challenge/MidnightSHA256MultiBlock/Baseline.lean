@@ -1,9 +1,10 @@
 import Challenge.MidnightSHA256MultiBlock.Exportable
+import Midnight.SHA256.MultiBlock.Placement
+import Midnight.SHA256.Admission.Configuration
 
 /-! The stock 134-byte candidate's resource measure. Every count but the used rows depends only on
 the source and `k`, which are the 24-byte board's (`ConfiguredBaseline.source_eq`), so the 24-byte
-values carry over; the used rows are 5,745 by Rust's measurement and the Lean planner's evaluation
-(`scratch/Rows.lean`), not yet proved here. -/
+values carry over; the used rows come from the checked stage shapes (`MultiBlock.Placement`). -/
 namespace Challenge.MidnightSHA256MultiBlock.Baseline
 open Halo2 Midnight Midnight.SHA256
 open Challenge.MidnightSHA256Pareto
@@ -32,6 +33,85 @@ theorem measure_eq
   rw [rows, ConfiguredBaseline.source_eq,
     show ConfiguredBaseline.candidate.compiled.k = 13 from rfl, resources_eq, queries_eq, work_eq]
   rfl
+
+open Midnight.Math.FloorPlanner Halo2.FloorPlanner in
+private theorem observe_keep (ops : Operations F) :
+    SimpleShapes.observe (ops.filter (!Configured.isLoad ·)) = SimpleShapes.observe ops := by
+  induction ops with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op with
+    | region name body =>
+      rw [List.filter_cons_of_pos (by rfl)]
+      exact congrArg (List.cons _) ih
+    | constrainInstance cell column row =>
+      rw [List.filter_cons_of_pos (by rfl)]
+      exact ih
+    | loadTable table values =>
+      rw [List.filter_cons_of_neg (by simp [Configured.isLoad])]
+      exact ih
+
+open Midnight.Math.FloorPlanner in
+private theorem observe_loads (ops : Operations F) :
+    SimpleShapes.observe (ops.filter Configured.isLoad) = [] := by
+  induction ops with
+  | nil => rfl
+  | cons op rest ih =>
+    cases op with
+    | region name body =>
+      rw [List.filter_cons_of_neg (by simp [Configured.isLoad])]
+      exact ih
+    | constrainInstance cell column row =>
+      rw [List.filter_cons_of_neg (by simp [Configured.isLoad])]
+      exact ih
+    | loadTable table values =>
+      rw [List.filter_cons_of_pos (by rfl)]
+      exact ih
+
+open Midnight.Math.FloorPlanner in
+private theorem observe_expose (outputs : Array (AssignedCell F)) (self : RegionIndex) :
+    SimpleShapes.observe ((SHA256.Semantics.Preimage.expose outputs).operations self) = [] := by
+  rw [SHA256.Semantics.Preimage.expose_operations]
+  generalize List.range outputs.size = indices
+  induction indices with
+  | nil => rfl
+  | cons _ _ ih => exact ih
+
+open Midnight.Math.FloorPlanner in
+theorem observe_operations :
+    SimpleShapes.observe (Rust.operations ConfiguredBaseline.candidate.compiled) =
+      SHA256.MultiBlock.Checkpoints.bodyShapes := by
+  unfold Rust.operations
+  show SimpleShapes.observe ((Configured.publish
+    (ConfiguredBaseline.synthesizeFrom ConfiguredBaseline.candidate.config ())).operations 0) = _
+  rw [ConfiguredBaseline.config_eq, ConfiguredBaseline.synthesizeFrom_empty]
+  show SimpleShapes.observe
+    (List.filter (!Configured.isLoad ·) (ConfiguredBaseline.main.operations 0) ++
+      ((SHA256.Semantics.Preimage.expose (ConfiguredBaseline.main.output 0).toArray).operations
+          (ConfiguredBaseline.main.nextRegionIndex 0) ++
+        List.filter Configured.isLoad (ConfiguredBaseline.main.operations 0))) = _
+  rw [SimpleShapes.observe_append, SimpleShapes.observe_append, observe_keep, observe_expose,
+    observe_loads, ConfiguredBaseline.main_operations, SimpleShapes.observe_append,
+    SHA256.MultiBlock.Placement.synthesize_observe]
+  have tables : ∀ n, SimpleShapes.observe
+      (SHA256.Semantics.Preimage.tables.operations n : Operations F) = [] := fun _ => rfl
+  rw [tables]
+  simp
+
+open Midnight.Math.FloorPlanner Halo2.FloorPlanner in
+theorem usedRows_eq : RowResources.usedRows ConfiguredBaseline.candidate.compiled = 5745 := by
+  unfold RowResources.usedRows
+  have starts : Rust.starts ConfiguredBaseline.candidate.compiled =
+      SimpleFloorPlanner.starts (Rust.operations ConfiguredBaseline.candidate.compiled) := by
+    change Chips.Layout.Planner.simple.starts ConfiguredBaseline.candidate.compiled.source.constantColumn
+      _ = _
+    rw [ConfiguredBaseline.source_eq, SHA256.Admission.constantColumn]
+    rfl
+  rw [starts, ← SimpleShapes.starts_observe_native, ← SimpleShapes.observe_eq, observe_operations]
+  exact SHA256.MultiBlock.Placement.planned_rows
+
+theorem mainCost : RowResources.measure ConfiguredBaseline.candidate.compiled = expected :=
+  measure_eq usedRows_eq
 
 theorem noConstantColumns : configured.constantColumns = #[] := by decide +kernel
 
