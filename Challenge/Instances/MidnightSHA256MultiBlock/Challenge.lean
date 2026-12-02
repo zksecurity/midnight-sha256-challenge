@@ -1,0 +1,48 @@
+import Challenge.Instances.MidnightSHA256MultiBlock.Interface
+import Challenge.MidnightSHA256MultiBlock.Configured
+import MidnightSHA256MultiBlock.Cost
+
+/-!
+Trusted statements for the `MidnightSHA256MultiBlock` instance, the 24-byte board's
+(`MidnightSHA256Pareto.Challenge`) at a 134-byte message: the solution gives every hole under
+`Solution.MidnightSHA256MultiBlock` exactly these types. `inputCells` declares where byte `i` of the
+message sits, region index counted from the circuit's first region. Copy `candidate` verbatim.
+`Cost` supplies `claimed`, which the checker overwrites.
+-/
+
+namespace Solution.MidnightSHA256MultiBlock
+
+open Halo2 Midnight Challenge.MidnightSHA256MultiBlock
+open Challenge.Instances.MidnightSHA256MultiBlock.Interface
+
+def Config : Type := sorry
+def configure : Unit → Configure F Config := sorry
+def synthesize : Config → Var Input F → Circuit F (Var Output F) := sorry
+instance elaborated : ElaboratedCircuit F Unit Config Input Output configure synthesize := sorry
+def k : Nat := sorry
+def planner : Challenge.MidnightSHA256Pareto.Rust.Planner := sorry
+def inputCells : InputCells := sorry
+
+abbrev candidate : Configured.Candidate :=
+  { Config := Config, configure := configure, synthesize := synthesize, k := k, planner := planner,
+    inputCells := inputCells }
+
+theorem soundness : FormalCircuit.Soundness (elaborated := elaborated) configure synthesize
+    candidate.config (extract candidate.inputCells)
+    (EnvAssumptions (Challenge.MidnightSHA256Pareto.Rust.usableRows candidate.compiled))
+    Assumptions Spec := sorry
+theorem completeness : FormalCircuit.Completeness (elaborated := elaborated) configure synthesize
+    candidate.config (extract candidate.inputCells)
+    (EnvAssumptions (Challenge.MidnightSHA256Pareto.Rust.usableRows candidate.compiled))
+    Assumptions ProverAssumptions ProverSpec := sorry
+
+theorem mainCost : Challenge.MidnightSHA256Pareto.RowResources.measure candidate.compiled =
+    claimed := sorry
+theorem admitted : Challenge.MidnightSHA256Pareto.Admitted candidate.compiled := sorry
+theorem rowsHold : Rust.RowsHold candidate.compiled := sorry
+theorem exportable : Challenge.MidnightSHA256Pareto.Rust.Exportable candidate.compiled := sorry
+theorem copyable : Copyable candidate.compiled.source candidate.inputCells := sorry
+
+theorem checked : Configured.Checked candidate elaborated claimed := sorry
+
+end Solution.MidnightSHA256MultiBlock

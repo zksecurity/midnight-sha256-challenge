@@ -11,20 +11,22 @@ relaxedAutoImplicit = false
 [[require]]
 name = "CleanMidnight"
 git = "https://github.com/zksecurity/clean-midnight"
-rev = "3c97e882c8a7cb4e6d9b7c34add50eb4c8bb0cb3"
+rev = "1fdd427bc77effa79f5ef81a4403fec84c2be51e"
 
 # The contract, the modules the verifier compiles into the formalization.
 [[lean_lib]]
 name = "Challenge"
 roots = []
-globs = ["Challenge.MidnightSHA256Pareto.+", "Challenge.Instances.MidnightSHA256Pareto.Interface"]
+globs = ["Challenge.MidnightSHA256Pareto.+", "Challenge.Instances.MidnightSHA256Pareto.Interface",
+  "Challenge.MidnightSHA256MultiBlock.+", "Challenge.Instances.MidnightSHA256MultiBlock.Interface"]
 
 # The template, rooted at `Challenge/Instances` as the verifier builds it, so it imports
 # `MidnightSHA256Pareto.Cost`.
 [[lean_lib]]
 name = "Template"
 srcDir = "Challenge/Instances"
-roots = ["MidnightSHA256Pareto.Challenge", "MidnightSHA256Pareto.Cost"]
+roots = ["MidnightSHA256Pareto.Challenge", "MidnightSHA256Pareto.Cost",
+  "MidnightSHA256MultiBlock.Challenge", "MidnightSHA256MultiBlock.Cost"]
 
 # The submission at `Solution/MidnightSHA256Pareto`, a link to its directory.
 [[lean_lib]]
