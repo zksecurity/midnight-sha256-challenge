@@ -151,6 +151,258 @@ def exportable (ops : Operations F) : Bool :=
 def Exportable (candidate : Candidate) : Prop :=
   exportable (operations candidate) = true
 
+/-! ## Compositional exportability lemmas -/
+
+@[simp] theorem exportableProgram_ir (steps : List (Witgen.StepOver F (AssignedCell F)))
+    (out : Witgen.VExprOver F (AssignedCell F) 1) :
+    exportableProgram (.ir steps out) = true := rfl
+
+@[simp] theorem exportableProgram_ofFExpr (e : FExpr F) :
+    exportableProgram (.ofFExpr e) = true := rfl
+
+@[simp] theorem exportableRegion_nil : exportableRegion [] = true := rfl
+
+@[simp] theorem exportableRegion_cons_assignAdvice (col : Column .advice) (row : ℕ)
+    (prog : WitgenIR F 1) (rest : RegionOperations F) :
+    exportableRegion (.assignAdvice col row prog :: rest) =
+      (exportableProgram prog && exportableRegion rest) := rfl
+
+@[simp] theorem exportableRegion_cons_assignFixed (col : Column .fixed) (row : ℕ) (v : F)
+    (rest : RegionOperations F) :
+    exportableRegion (.assignFixed col row v :: rest) = exportableRegion rest := rfl
+
+@[simp] theorem exportableRegion_cons_enableGate (gate : Gate F) (row : ℕ)
+    (rest : RegionOperations F) :
+    exportableRegion (.enableGate gate row :: rest) = exportableRegion rest := rfl
+
+@[simp] theorem exportableRegion_cons_enableLookup (arg : LookupArgument F)
+    (enabled : List Selector) (row : ℕ) (rest : RegionOperations F) :
+    exportableRegion (.enableLookup arg enabled row :: rest) = exportableRegion rest := rfl
+
+@[simp] theorem exportableRegion_cons_constrainEqual (a b : Cell) (rest : RegionOperations F) :
+    exportableRegion (.constrainEqual a b :: rest) = exportableRegion rest := rfl
+
+@[simp] theorem exportableRegion_cons_constrainConstant (c : Cell) (v : F)
+    (rest : RegionOperations F) :
+    exportableRegion (.constrainConstant c v :: rest) = exportableRegion rest := rfl
+
+@[simp] theorem exportableRegion_cons_constrainInstance (c : Cell) (col : Column .instance)
+    (row : ℕ) (rest : RegionOperations F) :
+    exportableRegion (.constrainInstance c col row :: rest) = exportableRegion rest := rfl
+
+@[simp] theorem exportableRegion_append (xs ys : RegionOperations F) :
+    exportableRegion (xs ++ ys) = (exportableRegion xs && exportableRegion ys) :=
+  List.all_append
+
+@[simp] theorem exportableRegion_pure {α : Type} (a : α) (self : RegionIndex) :
+    exportableRegion ((pure a : RegionCircuit F α).operations self) = true := rfl
+
+@[simp] theorem exportableRegion_bind {α β : Type} (x : RegionCircuit F α)
+    (f : α → RegionCircuit F β) (self : RegionIndex) :
+    exportableRegion ((x >>= f).operations self) =
+      (exportableRegion (x.operations self) &&
+        exportableRegion ((f (x.output self)).operations self)) :=
+  exportableRegion_append _ _
+
+@[simp] theorem exportableRegion_seqRight {α β : Type} (x : RegionCircuit F α)
+    (y : RegionCircuit F β) (self : RegionIndex) :
+    exportableRegion ((x *> y).operations self) =
+      (exportableRegion (x.operations self) && exportableRegion (y.operations self)) :=
+  exportableRegion_append _ _
+
+@[simp] theorem exportableRegion_assignAdvice (col : Column .advice) (row : ℕ)
+    (prog : WitgenIR F 1) (self : RegionIndex) :
+    exportableRegion ((assignAdvice col row prog).operations self) = exportableProgram prog := by
+  simp [assignAdvice, RegionCircuit.operations]
+
+@[simp] theorem exportableRegion_assignFixed (col : Column .fixed) (row : ℕ) (v : F)
+    (self : RegionIndex) :
+    exportableRegion ((assignFixed col row v).operations self) = true := rfl
+
+@[simp] theorem exportableRegion_copyAdvice (src : AssignedCell F) (col : Column .advice) (row : ℕ)
+    (self : RegionIndex) :
+    exportableRegion ((copyAdvice src col row).operations self) = true := rfl
+
+@[simp] theorem exportableRegion_constrainEqual (a b : AssignedCell F) (self : RegionIndex) :
+    exportableRegion ((constrainEqual a b).operations self) = true := rfl
+
+@[simp] theorem exportableRegion_constrainConstant (a : AssignedCell F) (v : F)
+    (self : RegionIndex) :
+    exportableRegion ((constrainConstant a v).operations self) = true := rfl
+
+@[simp] theorem exportableRegion_assignAdviceFromInstance (instCol : Column .instance)
+    (instRow : ℕ) (col : Column .advice) (row : ℕ) (self : RegionIndex) :
+    exportableRegion ((assignAdviceFromInstance instCol instRow col row).operations self) = true :=
+  rfl
+
+@[simp] theorem exportableRegion_assignAdviceFromConstant (col : Column .advice) (row : ℕ) (v : F)
+    (self : RegionIndex) :
+    exportableRegion ((assignAdviceFromConstant col row v).operations self) = true := rfl
+
+@[simp] theorem exportableRegion_enableGate (gate : Gate F) (row : ℕ) (self : RegionIndex) :
+    exportableRegion ((gate.enable row).operations self) = true := rfl
+
+@[simp] theorem exportableRegion_enableLookup (arg : LookupArgument F)
+    (aux : List Selector) (row : ℕ) (self : RegionIndex) :
+    exportableRegion ((arg.enable aux row).operations self) = true := rfl
+
+theorem exportableRegion_forIn_list {α β : Type} (xs : List α) (init : β)
+    (step : α → β → RegionCircuit F (ForInStep β)) (self : RegionIndex)
+    (hstep : ∀ x ∈ xs, ∀ acc, exportableRegion ((step x acc).operations self) = true) :
+    exportableRegion ((forIn xs init step).operations self) = true := by
+  induction xs generalizing init with
+  | nil => rfl
+  | cons x rest ih =>
+    simp only [List.forIn_cons, exportableRegion_bind,
+      hstep x List.mem_cons_self init, Bool.true_and]
+    cases (step x init).output self with
+    | done b => rfl
+    | yield b => exact ih b fun y hy => hstep y (List.mem_cons_of_mem _ hy)
+
+theorem exportableRegion_forIn_array {α β : Type} (xs : Array α) (init : β)
+    (step : α → β → RegionCircuit F (ForInStep β)) (self : RegionIndex)
+    (hstep : ∀ x ∈ xs.toList, ∀ acc, exportableRegion ((step x acc).operations self) = true) :
+    exportableRegion ((forIn xs init step).operations self) = true := by
+  rw [← Array.forIn_toList]
+  exact exportableRegion_forIn_list xs.toList init step self hstep
+
+theorem exportableRegion_forIn_range {β : Type} (r : Std.Legacy.Range) (init : β)
+    (step : ℕ → β → RegionCircuit F (ForInStep β)) (self : RegionIndex)
+    (hstep : ∀ i, ∀ acc, exportableRegion ((step i acc).operations self) = true) :
+    exportableRegion ((forIn r init step).operations self) = true := by
+  rw [Std.Legacy.Range.forIn_eq_forIn_range']
+  exact exportableRegion_forIn_list _ init step self fun i _ acc => hstep i acc
+
+@[simp] theorem exportable_nil : exportable [] = true := rfl
+
+@[simp] theorem exportable_cons_region (name : String) (body : RegionOperations F)
+    (rest : Operations F) :
+    exportable (.region name body :: rest) = (exportableRegion body && exportable rest) := rfl
+
+@[simp] theorem exportable_cons_constrainInstance (c : Cell) (col : Column .instance)
+    (row : ℕ) (rest : Operations F) :
+    exportable (.constrainInstance c col row :: rest) = exportable rest := rfl
+
+@[simp] theorem exportable_cons_loadTable (table : TableColumn) (values : List F)
+    (rest : Operations F) :
+    exportable (.loadTable table values :: rest) = exportable rest := rfl
+
+@[simp] theorem exportable_append (xs ys : Operations F) :
+    exportable (xs ++ ys) = (exportable xs && exportable ys) :=
+  List.all_append
+
+@[simp] theorem exportable_pure {α : Type} (a : α) (i : RegionIndex) :
+    exportable ((pure a : Circuit F α).operations i) = true := rfl
+
+@[simp] theorem exportable_bind {α β : Type} (x : Circuit F α) (f : α → Circuit F β)
+    (i : RegionIndex) :
+    exportable ((x >>= f).operations i) =
+      (exportable (x.operations i) &&
+        exportable ((f (x.output i)).operations (x.nextRegionIndex i))) :=
+  exportable_append _ _
+
+@[simp] theorem exportable_seqRight {α β : Type} (x : Circuit F α) (y : Circuit F β)
+    (i : RegionIndex) :
+    exportable ((x *> y).operations i) =
+      (exportable (x.operations i) && exportable (y.operations (x.nextRegionIndex i))) :=
+  exportable_append _ _
+
+@[simp] theorem exportable_assignRegion {α : Type} (name : String) (body : RegionCircuit F α)
+    (i : RegionIndex) :
+    exportable ((assignRegion name body).operations i) = exportableRegion (body.operations i) := by
+  simp [assignRegion, Circuit.operations, RegionCircuit.operations]
+
+@[simp] theorem exportable_constrainInstance (cell : AssignedCell F) (col : Column .instance)
+    (row : ℕ) (i : RegionIndex) :
+    exportable ((constrainInstance cell col row).operations i) = true := rfl
+
+@[simp] theorem exportable_loadTable (table : TableColumn) (values : List F) (i : RegionIndex) :
+    exportable ((loadTable table values).operations i) = true := rfl
+
+theorem exportable_forIn_list {α β : Type} (xs : List α) (init : β)
+    (step : α → β → Circuit F (ForInStep β)) (i : RegionIndex)
+    (hstep : ∀ x ∈ xs, ∀ acc j, exportable ((step x acc).operations j) = true) :
+    exportable ((forIn xs init step).operations i) = true := by
+  induction xs generalizing init i with
+  | nil => rfl
+  | cons x rest ih =>
+    simp only [List.forIn_cons, exportable_bind,
+      hstep x List.mem_cons_self init i, Bool.true_and]
+    cases (step x init).output i with
+    | done b => rfl
+    | yield b =>
+      exact ih b ((step x init).nextRegionIndex i) fun y hy =>
+        hstep y (List.mem_cons_of_mem _ hy)
+
+theorem exportable_forIn_array {α β : Type} (xs : Array α) (init : β)
+    (step : α → β → Circuit F (ForInStep β)) (i : RegionIndex)
+    (hstep : ∀ x ∈ xs.toList, ∀ acc j, exportable ((step x acc).operations j) = true) :
+    exportable ((forIn xs init step).operations i) = true := by
+  rw [← Array.forIn_toList]
+  exact exportable_forIn_list xs.toList init step i hstep
+
+theorem exportable_forIn_range {β : Type} (r : Std.Legacy.Range) (init : β)
+    (step : ℕ → β → Circuit F (ForInStep β)) (i : RegionIndex)
+    (hstep : ∀ k, ∀ acc j, exportable ((step k acc).operations j) = true) :
+    exportable ((forIn r init step).operations i) = true := by
+  rw [Std.Legacy.Range.forIn_eq_forIn_range']
+  exact exportable_forIn_list _ init step i fun k _ acc j => hstep k acc j
+
+@[simp] theorem exportable_stateT_pure {σ α : Type} (a : α) (s : σ) (i : RegionIndex) :
+    exportable (((pure a : StateT σ (Circuit F) α).run s).operations i) = true := rfl
+
+@[simp] theorem exportable_stateT_bind {σ α β : Type} (x : StateT σ (Circuit F) α)
+    (f : α → StateT σ (Circuit F) β) (s : σ) (i : RegionIndex) :
+    exportable (((x >>= f).run s).operations i) =
+      (exportable ((x.run s).operations i) &&
+        exportable (((f ((x.run s).output i).1).run ((x.run s).output i).2).operations
+          ((x.run s).nextRegionIndex i))) := by
+  change exportable (((x.run s) >>= fun p => (f p.1).run p.2).operations i) = _
+  rw [exportable_bind]
+
+@[simp] theorem exportable_stateT_get {σ : Type} (s : σ) (i : RegionIndex) :
+    exportable (((get : StateT σ (Circuit F) σ).run s).operations i) = true := rfl
+
+@[simp] theorem exportable_stateT_modify {σ : Type} (g : σ → σ) (s : σ) (i : RegionIndex) :
+    exportable (((modify g : StateT σ (Circuit F) PUnit).run s).operations i) = true := rfl
+
+@[simp] theorem exportable_stateT_lift {σ α : Type} (c : Circuit F α) (s : σ) (i : RegionIndex) :
+    exportable (((liftM c : StateT σ (Circuit F) α).run s).operations i) =
+      exportable (c.operations i) := by
+  change exportable ((c >>= fun a => pure (a, s)).operations i) = _
+  simp
+
+theorem exportable_stateT_forIn_list {σ α β : Type} (xs : List α) (init : β)
+    (step : α → β → StateT σ (Circuit F) (ForInStep β)) (s : σ) (i : RegionIndex)
+    (hstep : ∀ x ∈ xs, ∀ acc s' j, exportable (((step x acc).run s').operations j) = true) :
+    exportable (((forIn xs init step).run s).operations i) = true := by
+  induction xs generalizing init s i with
+  | nil => rfl
+  | cons x rest ih =>
+    simp only [List.forIn_cons, exportable_stateT_bind,
+      hstep x List.mem_cons_self init s i, Bool.true_and]
+    cases ((step x init).run s).output i with
+    | mk res s' =>
+      cases res with
+      | done b => rfl
+      | yield b =>
+        exact ih b s' (((step x init).run s).nextRegionIndex i) fun y hy =>
+          hstep y (List.mem_cons_of_mem _ hy)
+
+theorem exportable_stateT_forIn_array {σ α β : Type} (xs : Array α) (init : β)
+    (step : α → β → StateT σ (Circuit F) (ForInStep β)) (s : σ) (i : RegionIndex)
+    (hstep : ∀ x ∈ xs.toList, ∀ acc s' j, exportable (((step x acc).run s').operations j) = true) :
+    exportable (((forIn xs init step).run s).operations i) = true := by
+  rw [← Array.forIn_toList]
+  exact exportable_stateT_forIn_list xs.toList init step s i hstep
+
+theorem exportable_stateT_forIn_range {σ β : Type} (r : Std.Legacy.Range) (init : β)
+    (step : ℕ → β → StateT σ (Circuit F) (ForInStep β)) (s : σ) (i : RegionIndex)
+    (hstep : ∀ k, ∀ acc s' j, exportable (((step k acc).run s').operations j) = true) :
+    exportable (((forIn r init step).run s).operations i) = true := by
+  rw [Std.Legacy.Range.forIn_eq_forIn_range']
+  exact exportable_stateT_forIn_list _ init step s i fun k _ acc s' j => hstep k acc s' j
+
 /-! ## Placement disjointness and fixed-column agreement -/
 
 theorem place_eq_getD (candidate : Candidate) :
