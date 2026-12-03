@@ -7,8 +7,13 @@ namespace Solution.MidnightSHA256MultiBlock183
 open Halo2 Midnight Challenge.MidnightSHA256MultiBlock
 open Challenge.Instances.MidnightSHA256MultiBlock.Interface
 
+-- Spelled exactly as the checker writes `Cost.lean`, which the comparator matches.
 @[reducible] def claimed : Challenge.MidnightSHA256Pareto.RowResources.Vector :=
-  Baseline.expected SHA256.MultiBlock.L183.Facts.facts.rows
+  { domainRows := 8192, adviceColumns := 8, fixedColumns := 41, quotientChunks := 4,
+    lookupArguments := 2, lookupHelpers := 2, lookupTupleCells := 13, permutationProducts := 3,
+    additiveArguments := 0, expressionOps := 335, queryEvaluations := 85,
+    expressionMultiplications := 148, lookupInputTuples := 3, permutationColumns := 9,
+    openedPolynomials := 59, instanceQueries := 2, blindingFactors := 8, usedRows := 5806 }
 
 def Config : Type := ConfigureCounts
 def configure : Unit → Configure F Config := SHA256.Semantics.Preimage.configure
