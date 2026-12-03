@@ -1,6 +1,6 @@
 import Challenge.MidnightSHA256MultiBlock.ConfiguredBaseline
 
-/-! Every witness program of the stock 134-byte circuit is structured IR, by the 24-byte board's
+/-! Every witness program of the stock multi-block circuit, at any length, is structured IR, by the 24-byte board's
 compositional argument (`MidnightSHA256Pareto.Baseline`) extended to the block loop. -/
 namespace Challenge.MidnightSHA256MultiBlock.Exportable
 open Halo2 Midnight Midnight.SHA256 Midnight.SHA256.MultiBlock
@@ -155,7 +155,7 @@ private theorem exportable_compress (state : WitnessCircuit.Compression)
     Bool.true_and, Bool.and_true]
   exact exportable_stateT_forIn_range _ _ _ _ _ fun _ _ _ _ => by simp [hround]
 
-private theorem exportable_synthesize (input : Vector (WitgenIR F 1) 134)
+private theorem exportable_synthesize {m : Nat} (input : Vector (WitgenIR F 1) m)
     (hinput : ∀ p ∈ input.toArray.toList, exportableProgram p = true) (i : RegionIndex) :
     MidnightSHA256Pareto.Rust.exportable
       ((MultiBlock.WitnessCircuit.synthesize input).operations i) = true := by
@@ -218,11 +218,13 @@ private theorem exportable_publish (main : Circuit F (Var Instances.MidnightSHA2
       have := List.all_eq_true.mp h op member
       cases op <;> simp_all
 
+variable (n : Nat)
+
 theorem exportable :
-    MidnightSHA256Pareto.Rust.Exportable ConfiguredBaseline.candidate.compiled := by
+    MidnightSHA256Pareto.Rust.Exportable (ConfiguredBaseline.candidate n).compiled := by
   unfold MidnightSHA256Pareto.Rust.Exportable MidnightSHA256Pareto.Rust.operations
   show MidnightSHA256Pareto.Rust.exportable ((MidnightSHA256Pareto.Configured.publish
-    (ConfiguredBaseline.synthesizeFrom ConfiguredBaseline.candidate.config ())).operations 0) = true
+    (ConfiguredBaseline.synthesizeFrom n (ConfiguredBaseline.candidate n).config ())).operations 0) = true
   rw [ConfiguredBaseline.config_eq, ConfiguredBaseline.synthesizeFrom_empty]
   apply exportable_publish
   unfold ConfiguredBaseline.main

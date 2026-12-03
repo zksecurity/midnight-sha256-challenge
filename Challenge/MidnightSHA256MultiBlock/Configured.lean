@@ -1,10 +1,10 @@
 import Challenge.MidnightSHA256Pareto.Configured
 import Challenge.MidnightSHA256MultiBlock.Rust
 
-/-! The 134-byte contract, the 24-byte board's (`MidnightSHA256Pareto.Configured`) at the longer
-message: a candidate is a Clean configure/synthesize pair with Rust's `k`, floor planner and its
+/-! The multi-block contract at message length `n`, the 24-byte board's
+(`MidnightSHA256Pareto.Configured`) at the longer message: a candidate is a Clean configure/synthesize pair with Rust's `k`, floor planner and its
 declared message cells, published by the same `publish`. `Checked` keeps every field of the 24-byte
-`Checked`, with the 134-byte relation and `RowsHold`; the other Rust obligations (`Admitted`,
+`Checked`, with the `n`-byte relation and `RowsHold`; the other Rust obligations (`Admitted`,
 `Exportable`, the resource measure) do not read the message and are that board's. -/
 namespace Challenge.MidnightSHA256MultiBlock.Configured
 open Halo2 Midnight Midnight.SHA256.MultiBlock
@@ -12,45 +12,45 @@ open Challenge.Instances.MidnightSHA256MultiBlock
 open Challenge.MidnightSHA256Pareto.Configured (publish cells values publish_constraints
   publish_witnesses eval_digest)
 
-structure Candidate where
+structure Candidate (n : Nat) where
   Config : Type
   configure : Unit → Configure F Config
   synthesize : Config → Var Interface.Input F → Circuit F (Var Interface.Output F)
   k : Nat
   planner : MidnightSHA256Pareto.Rust.Planner := .simple
-  /-- Where the synthesis assigns the 134 message bytes; the extractor reads these cells. -/
-  inputCells : Interface.InputCells
+  /-- Where the synthesis assigns the `n` message bytes; the extractor reads these cells. -/
+  inputCells : Interface.InputCells n
+
+variable {n : Nat}
 
 /-- Rust configures an empty constraint system and synthesizes with the config that returns. -/
-def Candidate.config (c : Candidate) : c.Config := ((c.configure ()).run {}).1
+def Candidate.config (c : Candidate n) : c.Config := ((c.configure ()).run {}).1
 
 /-- Rust discards the config value; the key depends only on what the program registers. -/
-def Candidate.program (c : Candidate) : Configure F Unit :=
+def Candidate.program (c : Candidate n) : Configure F Unit :=
   ⟨fun counts => ((), ((c.configure ()).plan counts).2)⟩
 
 /-- What Rust synthesizes: the candidate's synthesis at `config`, published. -/
-def Candidate.circuit (c : Candidate) : Circuit F Unit := publish (c.synthesize c.config ())
+def Candidate.circuit (c : Candidate n) : Circuit F Unit := publish (c.synthesize c.config ())
 
 /-- The Rust circuit, compiled as on the 24-byte board. -/
-def Candidate.compiled (c : Candidate) : MidnightSHA256Pareto.Rust.Candidate where
+def Candidate.compiled (c : Candidate n) : MidnightSHA256Pareto.Rust.Candidate where
   source := Backend.compile c.program
   k := c.k
   circuit := c.circuit
   planner := c.planner
 
-instance : Coe Candidate MidnightSHA256Pareto.Rust.Candidate := ⟨Candidate.compiled⟩
-
 /-- The message the declared cells hold in Rust's circuit at its placement. -/
-def Candidate.message (c : Candidate) (env : Environment F) : Spec.Message :=
+def Candidate.message (c : Candidate n) (env : Environment F) : Spec.Message n :=
   Interface.extract c.inputCells () 0 ⟨MidnightSHA256Pareto.Rust.place c.compiled, env⟩
 
-theorem Candidate.config_eq_output (c : Candidate) :
+theorem Candidate.config_eq_output (c : Candidate n) :
     c.config = (c.configure ()).output {} := by
   unfold Candidate.config
   rw [Configure.run_fst, ConfigureCounts.ofConstraintSystem_empty]
 
 /-- As on the 24-byte board: no caller keygen requirement or advice-column precondition. -/
-def Closed (c : Candidate)
+def Closed (c : Candidate n)
     (elaborated : ElaboratedCircuit F Unit c.Config Interface.Input Interface.Output
       c.configure c.synthesize) : Prop :=
   (∃ hconfig : elaborated.keygenRequirements.configLawful (),
@@ -60,21 +60,21 @@ def Closed (c : Candidate)
     elaborated.keygenRequirements.readOffsetCells () hconfig 0 0 () = []) ∧
   elaborated.adviceColumnRequirements c.config
 
-structure Checked (c : Candidate)
+structure Checked (c : Candidate n)
     (elaborated : ElaboratedCircuit F Unit c.Config Interface.Input Interface.Output
       c.configure c.synthesize)
     (claim : MidnightSHA256Pareto.RowResources.Vector) : Prop where
   soundness : FormalCircuit.Soundness (elaborated := elaborated) c.configure c.synthesize c.config
     (Interface.extract c.inputCells)
     (Interface.EnvAssumptions (MidnightSHA256Pareto.Rust.usableRows c.compiled))
-    Interface.Assumptions Interface.Spec
+    Interface.Assumptions (Interface.Spec n)
   completeness : FormalCircuit.Completeness (elaborated := elaborated) c.configure c.synthesize
     c.config (Interface.extract c.inputCells)
     (Interface.EnvAssumptions (MidnightSHA256Pareto.Rust.usableRows c.compiled))
-    Interface.Assumptions Interface.ProverAssumptions Interface.ProverSpec
+    Interface.Assumptions (Interface.ProverAssumptions n) (Interface.ProverSpec n)
   mainCost : MidnightSHA256Pareto.RowResources.measure c.compiled = claim
   admitted : MidnightSHA256Pareto.Admitted c.compiled
-  rowsHold : Rust.RowsHold c.compiled
+  rowsHold : Rust.RowsHold n c.compiled
   exportable : MidnightSHA256Pareto.Rust.Exportable c.compiled
   copyable : Interface.Copyable c.compiled.source c.inputCells
   closed : Closed c elaborated := by exact ⟨⟨⟨⟩, rfl, rfl, rfl, rfl⟩, trivial⟩
@@ -83,7 +83,7 @@ structure Checked (c : Candidate)
 
 /-- Instance column 1 holds the output exactly when the copies hold. -/
 private theorem public_iff (env : Placed Environment F) (digest : Var Interface.Output F)
-    (message : Spec.Message)
+    (message : Spec.Message n)
     (spec : Spec.digest message = (values (eval env digest)).map ZMod.val) :
     SHA256.Semantics.Preimage.publicDigest env.env = Spec.digest message ↔
       ∀ (j : Nat) (h : j < 32),
@@ -105,7 +105,7 @@ private theorem public_iff (env : Placed Environment F) (digest : Var Interface.
 
 /-- For the verifier: Rust's circuit at its placement holds only if instance column 1 carries the
 SHA-256 of the byte message in the cells the candidate declares. -/
-theorem Checked.sound {c : Candidate} {e} {claim : MidnightSHA256Pareto.RowResources.Vector} (h : Checked c e claim)
+theorem Checked.sound {c : Candidate n} {e} {claim : MidnightSHA256Pareto.RowResources.Vector} (h : Checked c e claim)
     (env : Environment F) (rows : env.usableRows = MidnightSHA256Pareto.Rust.usableRows c.compiled)
     (constraints : Constraints (MidnightSHA256Pareto.Rust.place c.compiled) env
       (MidnightSHA256Pareto.Rust.operations c.compiled) 0) :
@@ -120,22 +120,22 @@ theorem Checked.sound {c : Candidate} {e} {claim : MidnightSHA256Pareto.RowResou
 
 /-- For the honest prover: from a byte message whose digest is on instance column 1, its witness
 satisfies Clean's constraints of Rust's circuit, and the declared cells hold its message. -/
-theorem Checked.complete {c : Candidate} {e} {claim : MidnightSHA256Pareto.RowResources.Vector}
+theorem Checked.complete {c : Candidate n} {e} {claim : MidnightSHA256Pareto.RowResources.Vector}
     (h : Checked c e claim) (env : ProverEnvironment F)
     (rows : env.usableRows = MidnightSHA256Pareto.Rust.usableRows c.compiled)
-    (bytes : Spec.Bytes (Preimage.hintMessage env.hint))
+    (bytes : Spec.Bytes (Preimage.hintMessage n env.hint))
     (digest : SHA256.Semantics.Preimage.publicDigest env.toEnvironment =
-      Spec.digest (Preimage.hintMessage env.hint))
+      Spec.digest (Preimage.hintMessage n env.hint))
     (witnesses : ExtendsWitnesses (MidnightSHA256Pareto.Rust.place c.compiled) env
       (MidnightSHA256Pareto.Rust.operations c.compiled) 0) :
     Constraints (MidnightSHA256Pareto.Rust.place c.compiled) env.toEnvironment
         (MidnightSHA256Pareto.Rust.operations c.compiled) 0 ∧
-      c.message env.toEnvironment = Preimage.hintMessage env.hint := by
+      c.message env.toEnvironment = Preimage.hintMessage n env.hint := by
   have own := (publish_witnesses (MidnightSHA256Pareto.Rust.place c.compiled)
     (c.synthesize c.config ()) env 0).mp witnesses
   obtain ⟨constraints, extracted⟩ :=
     h.completeness 0 ⟨MidnightSHA256Pareto.Rust.place c.compiled, env⟩ () own rows trivial bytes
-  have extracted' : c.message env.toEnvironment = Preimage.hintMessage env.hint := extracted
+  have extracted' : c.message env.toEnvironment = Preimage.hintMessage n env.hint := extracted
   have constraints' : Constraints (MidnightSHA256Pareto.Rust.place c.compiled) env.toEnvironment
       ((c.synthesize c.config ()).operations 0) 0 := constraints
   have spec := h.soundness 0 ⟨MidnightSHA256Pareto.Rust.place c.compiled, env.toEnvironment⟩ ()
@@ -146,15 +146,15 @@ theorem Checked.complete {c : Candidate} {e} {claim : MidnightSHA256Pareto.RowRe
     _ _ value).mp (by
       rw [show Interface.extract c.inputCells () 0
           ⟨MidnightSHA256Pareto.Rust.place c.compiled, env.toEnvironment⟩ =
-        Preimage.hintMessage env.hint from extracted']
+        Preimage.hintMessage n env.hint from extracted']
       exact digest)
   exact ⟨(publish_constraints (MidnightSHA256Pareto.Rust.place c.compiled)
     (c.synthesize c.config ()) env.toEnvironment 0).mpr ⟨constraints', copies⟩, extracted'⟩
 
 /-- Constructive witness generation derived automatically from `elaborated`'s read provenance,
 per-region advice-write consistency, fixed-write lawfulness, and Rust's planner disjointness. -/
-theorem Checked.generates {c : Candidate} {e} {claim : MidnightSHA256Pareto.RowResources.Vector}
-    (h : Checked c e claim) (message : Spec.Message) :
+theorem Checked.generates {c : Candidate n} {e} {claim : MidnightSHA256Pareto.RowResources.Vector}
+    (h : Checked c e claim) (message : Spec.Message n) :
     ExtendsWitnesses (MidnightSHA256Pareto.Rust.place c.compiled) (Rust.generated c.compiled message)
       (MidnightSHA256Pareto.Rust.operations c.compiled) 0 := by
   have hcfg : c.config = (c.configure ()).output {} := c.config_eq_output
@@ -217,8 +217,8 @@ theorem Checked.generates {c : Candidate} {e} {claim : MidnightSHA256Pareto.RowR
 /-- For the honest prover's tooling: from a byte message, the generated witness extends the
 operations', satisfies Rust's circuit with its every-row meaning, holds the message in the declared
 cells and publishes its digest. -/
-theorem Checked.generated {c : Candidate} {e} {claim : MidnightSHA256Pareto.RowResources.Vector}
-    (h : Checked c e claim) (message : Spec.Message) (bytes : Spec.Bytes message) :
+theorem Checked.generated {c : Candidate n} {e} {claim : MidnightSHA256Pareto.RowResources.Vector}
+    (h : Checked c e claim) (message : Spec.Message n) (bytes : Spec.Bytes message) :
     let env := Rust.generated c.compiled message
     ExtendsWitnesses (MidnightSHA256Pareto.Rust.place c.compiled) env
         (MidnightSHA256Pareto.Rust.operations c.compiled) 0 ∧
@@ -227,7 +227,7 @@ theorem Checked.generated {c : Candidate} {e} {claim : MidnightSHA256Pareto.RowR
       SHA256.Semantics.Preimage.publicDigest env.toEnvironment = Spec.digest message := by
   intro env
   have witnesses := h.generates message
-  have hint : Preimage.hintMessage env.hint = message := by
+  have hint : Preimage.hintMessage n env.hint = message := by
     simp only [env, Rust.generated, MidnightSHA256Pareto.Rust.generatedWith,
       Halo2.Execute.run_hint, MidnightSHA256Pareto.Rust.initialWith]
     exact Preimage.hintFor_message message bytes
@@ -241,9 +241,9 @@ theorem Checked.generated {c : Candidate} {e} {claim : MidnightSHA256Pareto.RowR
     funext i
     exact congrArg ZMod.val (Halo2.Execute.run_instance (MidnightSHA256Pareto.Rust.place c.compiled)
       0 (MidnightSHA256Pareto.Rust.operations c.compiled) (Rust.initial c.compiled message) ⟨1⟩ i.val)
-  have bytes' : Spec.Bytes (Preimage.hintMessage env.hint) := by rw [hint]; exact bytes
+  have bytes' : Spec.Bytes (Preimage.hintMessage n env.hint) := by rw [hint]; exact bytes
   have digest' : SHA256.Semantics.Preimage.publicDigest env.toEnvironment =
-      Spec.digest (Preimage.hintMessage env.hint) := by rw [hint]; exact digest
+      Spec.digest (Preimage.hintMessage n env.hint) := by rw [hint]; exact digest
   obtain ⟨constraints, extracted⟩ := h.complete env rows bytes' digest' witnesses
   refine ⟨witnesses, ?_, extracted.trans hint, digest⟩
   unfold MidnightSHA256Pareto.Rust.Satisfied Chips.CertifiedCircuit.Satisfied

@@ -1,7 +1,7 @@
 import Challenge.MidnightSHA256MultiBlock.Baseline
 import Midnight.SHA256.Admission.Certificate
 
-/-! The stock 134-byte candidate's every-row obligation. SHA has no `rows` gate and only stated
+/-! The stock multi-block candidate's every-row obligation. SHA has no `rows` gate and only stated
 lookups once its five tables are its only loads (`Admission.satisfied`), and the data path loads
 no table: every gadget emits only regions. -/
 namespace Challenge.MidnightSHA256MultiBlock.RowsHold
@@ -192,7 +192,7 @@ theorem serialize (digest : Array WitnessCircuit.Cell) :
   unfold SHA256.Semantics.Digest.loop SHA256.Semantics.Digest.appendBytes
   regions [wordToBytes]
 
-theorem body (input : Vector (WitgenIR F 1) 134) :
+theorem body {m : Nat} (input : Vector (WitgenIR F 1) m) :
     Regions (MultiBlock.WitnessCircuit.body input) := by
   rw [MultiBlock.Body.source_body]
   unfold MultiBlock.Body.suffix MultiBlock.Body.blocks MultiBlock.Body.step
@@ -216,23 +216,25 @@ private theorem filter_isLoad {ops : Operations F} (h : noLoads ops = true) :
     have := List.all_eq_true.mp h op member
     simpa using this
 
+variable (n : Nat)
+
 theorem tableColumns :
     Chips.OperationsLawful.tableColumns
-      (MidnightSHA256Pareto.Rust.operations ConfiguredBaseline.candidate.compiled) =
+      (MidnightSHA256Pareto.Rust.operations (ConfiguredBaseline.candidate n).compiled) =
       [11, 12, 13, 14, 15] := by
   unfold MidnightSHA256Pareto.Rust.operations
   show Chips.OperationsLawful.tableColumns ((MidnightSHA256Pareto.Configured.publish
-    (ConfiguredBaseline.synthesizeFrom ConfiguredBaseline.candidate.config ())).operations 0) = _
+    (ConfiguredBaseline.synthesizeFrom n (ConfiguredBaseline.candidate n).config ())).operations 0) = _
   rw [ConfiguredBaseline.config_eq, ConfiguredBaseline.synthesizeFrom_empty]
-  have synth : noLoads ((MultiBlock.WitnessCircuit.synthesize Preimage.privatePrograms).operations
+  have synth : noLoads ((MultiBlock.WitnessCircuit.synthesize (Preimage.privatePrograms n)).operations
       0) = true := by
     rw [Preimage.synthesize_operations]
-    exact body Preimage.privatePrograms [] 0
+    exact body (Preimage.privatePrograms n) [] 0
   show Chips.OperationsLawful.tableColumns
-    (List.filter (!isLoad ·) (ConfiguredBaseline.main.operations 0) ++
-      ((SHA256.Semantics.Preimage.expose (ConfiguredBaseline.main.output 0).toArray).operations
-          (ConfiguredBaseline.main.nextRegionIndex 0) ++
-        List.filter isLoad (ConfiguredBaseline.main.operations 0))) = _
+    (List.filter (!isLoad ·) ((ConfiguredBaseline.main n).operations 0) ++
+      ((SHA256.Semantics.Preimage.expose ((ConfiguredBaseline.main n).output 0).toArray).operations
+          ((ConfiguredBaseline.main n).nextRegionIndex 0) ++
+        List.filter isLoad ((ConfiguredBaseline.main n).operations 0))) = _
   unfold Chips.OperationsLawful.tableColumns
   rw [List.filterMap_append, List.filterMap_append, ← Chips.OperationsLawful.tableColumns,
     tableColumns_noLoads (noLoads_filter _), SHA256.Semantics.Preimage.expose_operations,
@@ -252,19 +254,19 @@ theorem tableColumns :
   rw [List.nil_append, loads, ops]
   simp [range, spread]
 
-theorem rowsHold : Rust.RowsHold ConfiguredBaseline.candidate.compiled := by
+theorem rowsHold : Rust.RowsHold n (ConfiguredBaseline.candidate n).compiled := by
   intro env _ _ _ _ _
   have transport : ∀ source, source = configured →
       Chips.CertifiedCircuit.RowGatesHold source
-          (MidnightSHA256Pareto.Rust.operations ConfiguredBaseline.candidate.compiled)
-          ConfiguredBaseline.candidate.compiled.k env.toEnvironment ∧
+          (MidnightSHA256Pareto.Rust.operations (ConfiguredBaseline.candidate n).compiled)
+          (ConfiguredBaseline.candidate n).compiled.k env.toEnvironment ∧
         Chips.CertifiedCircuit.RowLookupsHold source
-          (MidnightSHA256Pareto.Rust.operations ConfiguredBaseline.candidate.compiled)
-          ConfiguredBaseline.candidate.compiled.k env.toEnvironment := by
+          (MidnightSHA256Pareto.Rust.operations (ConfiguredBaseline.candidate n).compiled)
+          (ConfiguredBaseline.candidate n).compiled.k env.toEnvironment := by
     rintro _ rfl
     exact ⟨Chips.CertifiedCircuit.RowGatesHold.of_owned SHA256.Admission.gatesOwned _ _ _,
       Chips.CertifiedCircuit.RowLookupsHold.of_stated
-        (SHA256.Admission.lookupsStated tableColumns) _ _⟩
-  exact transport _ ConfiguredBaseline.source_eq
+        (SHA256.Admission.lookupsStated (tableColumns n)) _ _⟩
+  exact transport _ (ConfiguredBaseline.source_eq n)
 
 end Challenge.MidnightSHA256MultiBlock.RowsHold

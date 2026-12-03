@@ -1,20 +1,21 @@
 import Challenge.MidnightSHA256MultiBlock.ConfiguredBaseline
 import Midnight.SHA256.MultiBlock.Structural
+import Midnight.SHA256.MultiBlock.Generated
 import Midnight.SHA256.Semantics.StructuralBase
 import Midnight.SHA256.MultiBlock.Consumption
 
-/-! Clean's elaborated structure for the stock 134-byte candidate, as at 24 bytes
-(`MidnightSHA256Pareto.ConfiguredBaseline.elaborated`), from the checked region facts
-(`MultiBlock.Structural`), copy and read provenance (`Semantics.Consumption.consumed`) and the
-1,932-region count. -/
+/-! Clean's elaborated structure for the stock candidate at any message length, as at 24 bytes
+(`MidnightSHA256Pareto.ConfiguredBaseline.elaborated`), from the length's checked region facts and
+region count (`MultiBlock.Generated`, through `MultiBlock.Structural`) and the copy and read
+provenance (`Semantics.Consumption.consumed`). -/
 namespace Challenge.MidnightSHA256MultiBlock.Elaborated
 open Halo2 Midnight Midnight.SHA256 Midnight.SHA256.MultiBlock
 open Challenge.Instances.MidnightSHA256MultiBlock ConfiguredBaseline
 
-attribute [local irreducible] MultiBlock.WitnessCircuit.synthesize Checkpoints.bodyOperations
+attribute [local irreducible] MultiBlock.WitnessCircuit.synthesize
 
-private theorem mem_blank {i : RegionIndex} {operation : Operation F}
-    (h : operation ∈ blank.operations i) : operation = .region "" [] :=
+private theorem mem_blank {n : Nat} {i : RegionIndex} {operation : Operation F}
+    (h : operation ∈ (blank n).operations i) : operation = .region "" [] :=
   (List.mem_replicate.mp h).2
 
 private theorem regionCount_replicate (n : ℕ) :
@@ -33,11 +34,12 @@ private theorem replicate_consumedCellsAssigned (n : ℕ) (self : RegionIndex) :
     rw [List.replicate_succ, Operations.ConsumedCellsAssigned, Operations.assignedFrom_region_iff]
     exact ⟨RegionOperations.AssignedFrom.nil _, ih (self + 1)⟩
 
-private theorem synthesize_ok (self : RegionIndex) :
-    ((MultiBlock.WitnessCircuit.synthesize Preimage.privatePrograms).operations self).Forall
+variable (n : Nat)
+
+private theorem synthesize_ok (G : MultiBlock.Generated n) (self : RegionIndex) :
+    ((MultiBlock.WitnessCircuit.synthesize (Preimage.privatePrograms n)).operations self).Forall
       RegionFacts.RegionOK := by
-  rw [Placement.synthesize_operations]
-  exact Checkpoints.bodyRegions self
+  exact G.regionOK self
 
 private abbrev tableOps (self : RegionIndex) : Operations F :=
   SHA256.Semantics.Preimage.tables.operations self
@@ -49,10 +51,10 @@ private theorem tables_eq (self : RegionIndex) : tableOps self =
       .loadTable ⟨⟨14⟩⟩ (spreadRows.map fun x => (x.2.1 : F)),
       .loadTable ⟨⟨15⟩⟩ (spreadRows.map fun x => (x.2.2 : F))] := rfl
 
-private theorem main_split (self : RegionIndex) : main.operations self =
-    (MultiBlock.WitnessCircuit.synthesize Preimage.privatePrograms).operations self ++
-      tableOps (self + ((MultiBlock.WitnessCircuit.synthesize Preimage.privatePrograms).operations
-        self).regionCount) := main_operations self
+private theorem main_split (self : RegionIndex) : (main n).operations self =
+    (MultiBlock.WitnessCircuit.synthesize (Preimage.privatePrograms n)).operations self ++
+      tableOps (self + ((MultiBlock.WitnessCircuit.synthesize (Preimage.privatePrograms n)).operations
+        self).regionCount) := main_operations n self
 
 theorem fixedColumns_eq : RegionFacts.fixedColumns = Semantics.StructuralBase.fixedColumns := by
   unfold Semantics.StructuralBase.fixedColumns
@@ -75,12 +77,12 @@ theorem permutation_sub : ∀ column ∈ RegionFacts.permutationColumns,
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   exacts [c9, c0, c1, c2, c3, c4, i0, i1, c5]
 
-theorem main_registered (self : RegionIndex) :
-    (main.operations self).KeygenRegistered cleanGates cleanLookups
+theorem main_registered (G : MultiBlock.Generated n) (self : RegionIndex) :
+    ((main n).operations self).KeygenRegistered cleanGates cleanLookups
       Semantics.StructuralBase.fixedColumns Semantics.StructuralBase.permutationColumns := by
-  rw [main_split, Operations.KeygenRegistered.append]
+  rw [main_split n, Operations.KeygenRegistered.append]
   refine ⟨?_, ?_⟩
-  · have h := Structural.registered (synthesize_ok self)
+  · have h := Structural.registered (synthesize_ok n G self)
     rw [fixedColumns_eq] at h
     exact h.mono (fun _ h => h) (fun _ h => h) (fun _ h => h) permutation_sub
   · rw [tables_eq]
@@ -88,21 +90,21 @@ theorem main_registered (self : RegionIndex) :
     rw [← fixedColumns_eq]
     decide +kernel
 
-theorem main_lookup (self : RegionIndex) : (main.operations self).LookupActivationsWellFormed := by
-  rw [main_split]
-  refine Operations.LookupActivationsWellFormed.append (Structural.lookup (synthesize_ok self)) ?_
+theorem main_lookup (G : MultiBlock.Generated n) (self : RegionIndex) : ((main n).operations self).LookupActivationsWellFormed := by
+  rw [main_split n]
+  refine Operations.LookupActivationsWellFormed.append (Structural.lookup (synthesize_ok n G self)) ?_
   rw [tables_eq]
   simp [Operations.LookupActivationsWellFormed, List.Forall, Operation.LookupActivationsWellFormed]
 
-theorem main_adviceWritesDistinct (self : RegionIndex) :
-    (main.operations self).AdviceWritesDistinct := by
-  rw [main_split, Operations.AdviceWritesDistinct, List.forall_append]
-  refine ⟨Structural.adviceWritesDistinct (synthesize_ok self), ?_⟩
+theorem main_adviceWritesDistinct (G : MultiBlock.Generated n) (self : RegionIndex) :
+    ((main n).operations self).AdviceWritesDistinct := by
+  rw [main_split n, Operations.AdviceWritesDistinct, List.forall_append]
+  refine ⟨Structural.adviceWritesDistinct (synthesize_ok n G self), ?_⟩
   rw [tables_eq]
   simp [List.Forall, Operation.AdviceWritesDistinct]
 
-theorem main_fixed (self : RegionIndex) : (main.operations self).FixedWritesLawful [] := by
-  have ok := synthesize_ok self
+theorem main_fixed (G : MultiBlock.Generated n) (self : RegionIndex) : ((main n).operations self).FixedWritesLawful [] := by
+  have ok := synthesize_ok n G self
   have loaded : ∀ n, (tableOps n).loadedTableColumns = [⟨11⟩, ⟨12⟩, ⟨13⟩, ⟨14⟩, ⟨15⟩] := by
     intro n
     have range : byteRangeRows ≠ [] := List.ne_nil_of_length_pos (by
@@ -113,7 +115,7 @@ theorem main_fixed (self : RegionIndex) : (main.operations self).FixedWritesLawf
     simp [Operations.loadedTableColumns, range, spread]
   have noFixed : ∀ n, (tableOps n).regionFixedColumns = [] := by
     intro n; rw [tables_eq]; rfl
-  rw [main_split]
+  rw [main_split n]
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [List.forall_append]
     refine ⟨Structural.fixedAgree ok, ?_⟩
@@ -129,26 +131,30 @@ theorem main_fixed (self : RegionIndex) : (main.operations self).FixedWritesLawf
     rcases hloaded with rfl | rfl | rfl | rfl | rfl <;> simp at low
   · exact List.disjoint_nil_right _
 
-theorem main_regions (self : RegionIndex) : (main.operations self).regionCount = 1932 := by
-  rw [main_split, Operations.regionCount_append, Placement.synthesize_regions, tables_eq]
+theorem main_regions (G : MultiBlock.Generated n) (self : RegionIndex) :
+    ((main n).operations self).regionCount = G.regionCount := by
+  rw [main_split n, Operations.regionCount_append, G.regions, tables_eq]
   rfl
 
-theorem main_consumed (self : RegionIndex) : (main.operations self).ConsumedCellsAssigned self [] := by
-  rw [main_split]
-  exact Semantics.Consumption.consumed self
+theorem blank_regions (G : MultiBlock.Generated n) :
+    ConfiguredBaseline.regionCount n = G.regionCount := G.regions 0
+
+theorem main_consumed (self : RegionIndex) : ((main n).operations self).ConsumedCellsAssigned self [] := by
+  rw [main_split n]
+  exact Semantics.Consumption.consumed n self
 
 /-- Clean's elaborated structure, from any proof of the data path's copy and read provenance. -/
-@[implicit_reducible] noncomputable def elaboratedOf
-    (consumed : ∀ self, (main.operations self).ConsumedCellsAssigned self []) :
+@[implicit_reducible] noncomputable def elaboratedOf (G : MultiBlock.Generated n)
+    (consumed : ∀ self, ((main n).operations self).ConsumedCellsAssigned self []) :
     ElaboratedCircuit F Unit ConfigureCounts Interface.Input Interface.Output
-      SHA256.Semantics.Preimage.configure synthesizeFrom where
+      SHA256.Semantics.Preimage.configure (synthesizeFrom n) where
   configureInfo _ := inferInstance
   registered := by
     rintro ⟨⟩ counts _ input self
     simp only [SHA256.Semantics.Preimage.configure_output]
     by_cases hstart : counts = {}
     · rw [hstart, synthesizeFrom_empty]
-      refine (main_registered self).mono ?_ ?_ ?_ ?_
+      refine ((main_registered n G) self).mono ?_ ?_ ?_ ?_
       · intro gate hgate
         exact List.mem_append_right _ (by rw [SHA256.Semantics.Preimage.configure_gates]; exact hgate)
       · intro argument hargument
@@ -160,7 +166,7 @@ theorem main_consumed (self : RegionIndex) : (main.operations self).ConsumedCell
       · intro column hcolumn
         exact List.mem_append_left _
           (List.mem_append_right _ (SHA256.Semantics.Preimage.configure_permutation column hcolumn))
-    · rw [show synthesizeFrom counts input = blank by simp [synthesizeFrom, hstart],
+    · rw [show synthesizeFrom n counts input = blank n by simp [synthesizeFrom, hstart],
         Operations.KeygenRegistered, List.forall_iff_forall_mem]
       intro operation hoperation
       rw [mem_blank hoperation]
@@ -171,15 +177,15 @@ theorem main_consumed (self : RegionIndex) : (main.operations self).ConsumedCell
     by_cases hstart : counts = {}
     · rw [hstart, synthesizeFrom_empty]
       exact consumed self
-    · rw [show synthesizeFrom counts input = blank by simp [synthesizeFrom, hstart]]
-      exact replicate_consumedCellsAssigned 1932 self
+    · rw [show synthesizeFrom n counts input = blank n by simp [synthesizeFrom, hstart]]
+      exact replicate_consumedCellsAssigned _ self
   adviceWritesConsistent := by
     rintro ⟨⟩ counts _ _ input self
     simp only [SHA256.Semantics.Preimage.configure_output]
     by_cases hstart : counts = {}
     · rw [hstart, synthesizeFrom_empty]
-      exact Operations.AdviceWritesDistinct.toConsistent self (main_adviceWritesDistinct self)
-    · rw [show synthesizeFrom counts input = blank by simp [synthesizeFrom, hstart]]
+      exact Operations.AdviceWritesDistinct.toConsistent self ((main_adviceWritesDistinct n G) self)
+    · rw [show synthesizeFrom n counts input = blank n by simp [synthesizeFrom, hstart]]
       apply Operations.AdviceWritesDistinct.toConsistent self
       rw [Operations.AdviceWritesDistinct, List.forall_iff_forall_mem]
       intro operation hoperation
@@ -188,12 +194,12 @@ theorem main_consumed (self : RegionIndex) : (main.operations self).ConsumedCell
   fixedWritesLawful := by
     rintro ⟨⟩ counts _ input self
     simp only [SHA256.Semantics.Preimage.configure_output]
-    change ((synthesizeFrom counts input).operations self).FixedWritesLawful
+    change ((synthesizeFrom n counts input).operations self).FixedWritesLawful
       ([] ++ ((SHA256.Semantics.Preimage.configure ()).delta counts).constants)
     by_cases hstart : counts = {}
     · rw [hstart, synthesizeFrom_empty, SHA256.Semantics.Preimage.configure_constants]
-      exact main_fixed self
-    · rw [show synthesizeFrom counts input = blank by simp [synthesizeFrom, hstart]]
+      exact (main_fixed n G) self
+    · rw [show synthesizeFrom n counts input = blank n by simp [synthesizeFrom, hstart]]
       apply Operations.HasNoFixedWrites.fixedWritesLawful
       rw [Operations.HasNoFixedWrites, List.forall_iff_forall_mem]
       intro operation hoperation
@@ -203,8 +209,8 @@ theorem main_consumed (self : RegionIndex) : (main.operations self).ConsumedCell
     intro start input self
     by_cases hstart : start = {}
     · rw [hstart, synthesizeFrom_empty]
-      exact main_lookup self
-    · rw [show synthesizeFrom start input = blank by simp [synthesizeFrom, hstart],
+      exact (main_lookup n G) self
+    · rw [show synthesizeFrom n start input = blank n by simp [synthesizeFrom, hstart],
         Operations.LookupActivationsWellFormed, List.forall_iff_forall_mem]
       intro operation hoperation
       rw [mem_blank hoperation]
@@ -216,9 +222,9 @@ theorem main_consumed (self : RegionIndex) : (main.operations self).ConsumedCell
     by_cases hstart : counts = {}
     · rw [hstart, synthesizeFrom_empty]
       exact Operations.lookupSelectorAssignmentsAgree_of_keygenRegistered_auxiliarySelectors_nil
-        (main_registered self)
+        ((main_registered n G) self)
         (List.forall_iff_forall_mem.mpr Semantics.StructuralBase.noAuxiliary)
-    · rw [show synthesizeFrom counts input = blank by simp [synthesizeFrom, hstart],
+    · rw [show synthesizeFrom n counts input = blank n by simp [synthesizeFrom, hstart],
         Operations.LookupSelectorAssignmentsAgree, List.forall_iff_forall_mem]
       intro operation hoperation
       rw [mem_blank hoperation]
@@ -229,28 +235,28 @@ theorem main_consumed (self : RegionIndex) : (main.operations self).ConsumedCell
     by_cases hstart : counts = {}
     · rw [hstart, synthesizeFrom_empty]
       exact Operations.LookupSelectorsAnchoredBy.of_registered_auxiliarySelectors_nil
-        (main_registered self)
+        ((main_registered n G) self)
         (List.forall_iff_forall_mem.mpr Semantics.StructuralBase.noAuxiliary) anchor
-    · rw [show synthesizeFrom counts input = blank by simp [synthesizeFrom, hstart],
+    · rw [show synthesizeFrom n counts input = blank n by simp [synthesizeFrom, hstart],
         Operations.LookupSelectorsAnchoredBy, List.forall_iff_forall_mem]
       intro operation hoperation
       rw [mem_blank hoperation]
       exact fun argument enabled row hmember => (List.not_mem_nil hmember).elim
-  regionCount _ := 1932
+  regionCount _ := G.regionCount
   regionCount_eq := by
     intro start input self
-    show 1932 = _
+    show G.regionCount = _
     by_cases hstart : start = {}
-    · rw [hstart, synthesizeFrom_empty, main_regions]
-    · rw [show synthesizeFrom start input = blank by simp [synthesizeFrom, hstart]]
-      exact (regionCount_replicate 1932).symm
+    · rw [hstart, synthesizeFrom_empty, (main_regions n G)]
+    · rw [show synthesizeFrom n start input = blank n by simp [synthesizeFrom, hstart]]
+      exact (regionCount_replicate _).trans (blank_regions n G) |>.symm
   synthesisSummary start input i :=
-    FloorPlanner.synthesisSummary ((synthesizeFrom start input).operations i)
+    FloorPlanner.synthesisSummary ((synthesizeFrom n start input).operations i)
   synthesisSummary_eq _ _ _ := rfl
 
-@[implicit_reducible] noncomputable def elaborated :
+@[implicit_reducible] noncomputable def elaborated (G : MultiBlock.Generated n) :
     ElaboratedCircuit F Unit ConfigureCounts Interface.Input Interface.Output
-      SHA256.Semantics.Preimage.configure synthesizeFrom :=
-  elaboratedOf main_consumed
+      SHA256.Semantics.Preimage.configure (synthesizeFrom n) :=
+  elaboratedOf n G (main_consumed n)
 
 end Challenge.MidnightSHA256MultiBlock.Elaborated
