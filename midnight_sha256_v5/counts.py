@@ -3,10 +3,11 @@
 import json
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-ProfileId = Literal["midnight_sha256_resources_v5"]
+ProfileId = Literal["midnight_sha256_resources_v5", "midnight_sha256_resources_v6"]
 PROFILE_ID: ProfileId = "midnight_sha256_resources_v5"
+DISTINCT_PROFILE_ID: ProfileId = "midnight_sha256_resources_v6"
 MAX_INTEGER = 2**53 - 1
 Count = Annotated[int, Field(ge=0, le=MAX_INTEGER)]
 MODEL_CONFIG = ConfigDict(strict=True, frozen=True, extra="forbid")
@@ -60,14 +61,37 @@ class ResourceCounts(BaseModel):
             yield head + "".join(word.capitalize() for word in rest), getattr(self, key)
 
 
+class DistinctResourceCounts(ResourceCounts):
+    """Profile v6: v5's counts and the distinct calculations the 183-byte contract certifies."""
+
+    distinct_multiplications: Count = Field(
+        description="Distinct multiplications the prover evaluates, with one per gate polynomial."
+    )
+    distinct_additions: Count = Field(
+        description="Distinct additions and negations the prover evaluates, with one per gate polynomial."
+    )
+
+    def distinct_lean_fields(self):
+        yield "distinctMultiplications", self.distinct_multiplications
+        yield "distinctAdditions", self.distinct_additions
+
+
 class ResourceClaim(BaseModel):
-    """A tagged submission claim for the Midnight resource profile."""
+    """A tagged submission claim; the profile fixes which counts it carries."""
 
     model_config = MODEL_CONFIG
 
     kind: Literal["resource_claim"] = "resource_claim"
     profile_id: ProfileId
-    metrics: ResourceCounts
+    metrics: DistinctResourceCounts | ResourceCounts
+
+    @model_validator(mode="after")
+    def profile_counts(self):
+        if isinstance(self.metrics, DistinctResourceCounts) != (
+            self.profile_id == DISTINCT_PROFILE_ID
+        ):
+            raise ValueError(f"Expected the {self.profile_id} counts")
+        return self
 
 
 KEYS = tuple(ResourceCounts.model_fields)

@@ -1,5 +1,5 @@
 {
-  "profile_id": "midnight_sha256_resources_v5",
+  "profile_id": "midnight_sha256_resources_v6",
   "metrics": {
     "domain_rows": 8192,
     "advice_columns": 8,
@@ -18,6 +18,8 @@
     "opened_polynomials": 59,
     "instance_queries": 2,
     "blinding_factors": 8,
-    "used_rows": 5806
+    "used_rows": 5806,
+    "distinct_multiplications": 143,
+    "distinct_additions": 171
   }
 }

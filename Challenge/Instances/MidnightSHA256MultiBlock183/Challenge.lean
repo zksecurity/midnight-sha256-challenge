@@ -1,5 +1,6 @@
 import Challenge.Instances.MidnightSHA256MultiBlock.Interface
 import Challenge.MidnightSHA256MultiBlock.Configured
+import Challenge.MidnightSHA256MultiBlock.DistinctResources
 import MidnightSHA256MultiBlock183.Cost
 
 /-!
@@ -7,7 +8,8 @@ Trusted statements for the `MidnightSHA256MultiBlock` instance, the 24-byte boar
 (`MidnightSHA256Pareto.Challenge`) at a 183-byte message: the solution gives every hole under
 `Solution.MidnightSHA256MultiBlock` exactly these types. `inputCells` declares where byte `i` of the
 message sits, region index counted from the circuit's first region. Copy `candidate` verbatim.
-`Cost` supplies `claimed`, which the checker overwrites.
+`Cost` supplies `claimed` and `claimedDistinct`, which the checker overwrites; `distinctCost`
+certifies the distinct calculations the work score prices.
 -/
 
 namespace Solution.MidnightSHA256MultiBlock183
@@ -44,5 +46,7 @@ theorem exportable : Challenge.MidnightSHA256Pareto.Rust.Exportable candidate.co
 theorem copyable : Copyable candidate.compiled.source candidate.inputCells := sorry
 
 theorem checked : Configured.Checked candidate elaborated claimed := sorry
+theorem distinctCost : Challenge.MidnightSHA256MultiBlock.DistinctResources.measure
+    candidate.compiled = claimedDistinct := sorry
 
 end Solution.MidnightSHA256MultiBlock183

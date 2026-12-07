@@ -1,4 +1,5 @@
 import Challenge.MidnightSHA256MultiBlock.BaselineChecked
+import Challenge.MidnightSHA256MultiBlock.DistinctBaseline
 import Midnight.SHA256.MultiBlock.L183.Facts
 
 /-! The 183-byte baseline: the stock synthesis at k = 13 under the Simple planner. -/
@@ -14,6 +15,8 @@ open Challenge.Instances.MidnightSHA256MultiBlock.Interface
     additiveArguments := 0, expressionOps := 335, queryEvaluations := 85,
     expressionMultiplications := 148, lookupInputTuples := 3, permutationColumns := 9,
     openedPolynomials := 59, instanceQueries := 2, blindingFactors := 8, usedRows := 5806 }
+@[reducible] def claimedDistinct : Challenge.MidnightSHA256MultiBlock.DistinctResources.Counts :=
+  { distinctMultiplications := 143, distinctAdditions := 171 }
 
 def Config : Type := ConfigureCounts
 def configure : Unit → Configure F Config := SHA256.Semantics.Preimage.configure
@@ -52,5 +55,8 @@ theorem copyable : Copyable candidate.compiled.source candidate.inputCells :=
 
 theorem checked : Configured.Checked candidate elaborated claimed :=
   BaselineChecked.checked 183 SHA256.MultiBlock.L183.Facts.facts
+theorem distinctCost : Challenge.MidnightSHA256MultiBlock.DistinctResources.measure
+    candidate.compiled = claimedDistinct :=
+  DistinctBaseline.distinctCost 183
 
 end Solution.MidnightSHA256MultiBlock183
